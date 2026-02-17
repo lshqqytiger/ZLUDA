@@ -1,14 +1,15 @@
 #[allow(non_camel_case_types)]
 #[allow(dead_code)]
-pub mod amd_comgr;
+pub mod amd_comgr_2;
 #[allow(non_camel_case_types)]
 #[allow(dead_code)]
 pub mod amd_comgr_3;
 
 pub mod comgr;
-use comgr::{ActionInfo, ActionKind, Data, DataSet, LibComgr, Relocatable, Result};
 pub use comgr::{Bitcode, Error};
 
+use crate::comgr::{DataKind, Language};
+use comgr::{ActionInfo, ActionKind, Data, DataSet, LibComgr, Relocatable, Result};
 use hip_common::CompilationMode;
 use std::{
     env,
@@ -66,20 +67,14 @@ impl Comgr {
             self.link_relocatable_impl(
                 isa,
                 IntoIterator::into_iter([
-                    &relocatable.get_data(
-                        amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_RELOCATABLE,
-                        0,
-                    )?,
+                    &relocatable.get_data(DataKind::Relocatable, 0)?,
                     &source,
                 ]),
             )
         } else {
             self.link_relocatable_impl(
                 isa,
-                iter::once(&relocatable.get_data(
-                    amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_RELOCATABLE,
-                    0,
-                )?),
+                iter::once(&relocatable.get_data(DataKind::Relocatable, 0)?),
             )
         }
     }
@@ -134,10 +129,7 @@ impl Comgr {
         let data_set_relocatable = self.build_relocatable_impl(compilation_mode, isa, &bc.0)?;
         let suffix = self.1.fetch_add(1, Ordering::Relaxed);
         Ok(Relocatable::from_data(
-            data_set_relocatable.get_data(
-                amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_RELOCATABLE,
-                0,
-            )?,
+            data_set_relocatable.get_data(DataKind::Relocatable, 0)?,
             suffix,
         )?)
     }
@@ -152,10 +144,7 @@ impl Comgr {
         let data_set_relocatable = self.build_relocatable_impl(compilation_mode, isa, &bitcode)?;
         let suffix = self.1.fetch_add(1, Ordering::Relaxed);
         Ok(Relocatable::from_data(
-            data_set_relocatable.get_data(
-                amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_RELOCATABLE,
-                0,
-            )?,
+            data_set_relocatable.get_data(DataKind::Relocatable, 0)?,
             suffix,
         )?)
     }
@@ -170,24 +159,18 @@ impl Comgr {
 
     pub fn version(&self) -> Result<String> {
         let mut data_set = DataSet::new(self.get())?;
-        let data = Data::new(
-            self.get(),
-            amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_SOURCE,
-            b"__VERSION__",
-            unsafe { CStr::from_bytes_with_nul_unchecked(b"version.h\0") },
-        )?;
+        let data = Data::new(self.get(), DataKind::Source, b"__VERSION__", unsafe {
+            CStr::from_bytes_with_nul_unchecked(b"version.h\0")
+        })?;
         data_set.add(&data)?;
         let result = self.do_action(
             ActionKind::SourceToPreprocessor,
             &data_set,
             unsafe { CStr::from_bytes_with_nul_unchecked(b"\0") },
             iter::once(unsafe { CStr::from_bytes_with_nul_unchecked(b"-nogpuinc\0") }),
-            Some(amd_comgr_3::amd_comgr_language_t::AMD_COMGR_LANGUAGE_HIP),
+            Some(Language::HIP),
         )?;
-        let result = result.get_data(
-            amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_SOURCE,
-            0,
-        )?;
+        let result = result.get_data(DataKind::Source, 0)?;
         let result = result.get_data()?;
         let end_quote = result
             .iter()
@@ -212,7 +195,7 @@ impl Comgr {
         for (bc, name) in input_bitcode {
             bitcode_modules.add(&Data::new(
                 self.get(),
-                amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_BC,
+                DataKind::Bitcode,
                 bc.as_ref(),
                 name.as_ref(),
             )?)?;
@@ -222,19 +205,13 @@ impl Comgr {
             CompilationMode::Wave32OnWave64 => WAVE32_ON_WAVE64_MODULE,
             CompilationMode::DoubleWave32OnWave64 => DOUBLE_WAVE32_ON_WAVE64_MODULE,
         };
-        let wave_module = Data::new(
-            self.get(),
-            amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_BC,
-            wave_module_text,
-            unsafe { CStr::from_bytes_with_nul_unchecked(b"wave.ll\0") },
-        )?;
+        let wave_module = Data::new(self.get(), DataKind::Bitcode, wave_module_text, unsafe {
+            CStr::from_bytes_with_nul_unchecked(b"wave.ll\0")
+        })?;
         bitcode_modules.add(&wave_module)?;
-        let os_module = Data::new(
-            self.get(),
-            amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_BC,
-            OS_MODULE,
-            unsafe { CStr::from_bytes_with_nul_unchecked(b"os.ll\0") },
-        )?;
+        let os_module = Data::new(self.get(), DataKind::Bitcode, OS_MODULE, unsafe {
+            CStr::from_bytes_with_nul_unchecked(b"os.ll\0")
+        })?;
         bitcode_modules.add(&os_module)?;
         if let LibComgr::V3(_) = self.0 {
             let compiler_options = unsafe { self.get_base_compiler_options(compilation_mode) };
@@ -260,7 +237,7 @@ impl Comgr {
                     }
                     .into_iter(),
                 ),
-                Some(amd_comgr_3::amd_comgr_language_t::AMD_COMGR_LANGUAGE_LLVM_IR),
+                Some(Language::LLVMIR),
             )
         } else {
             let mut comgr_options =
@@ -276,7 +253,7 @@ impl Comgr {
                 &bitcode_modules,
                 isa,
                 comgr_options.iter().copied(), //.chain([wavefront_option].into_iter()),
-                Some(amd_comgr_3::amd_comgr_language_t::AMD_COMGR_LANGUAGE_OPENCL_2_0),
+                Some(Language::OpenCL20),
             )?;
             comgr_options.truncate(1);
             self.do_action(
@@ -376,20 +353,14 @@ impl Comgr {
             .into_iter(),
             None,
         )?;
-        let executable_data = executable_set.get_data(
-            amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_EXECUTABLE,
-            0,
-        )?;
+        let executable_data = executable_set.get_data(DataKind::Executable, 0)?;
         executable_data.get_data()
     }
 
     fn assemble_source(&self, isa: &CStr, src: &[u8]) -> Result<Data<'_>> {
-        let data = Data::new(
-            self.get(),
-            amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_SOURCE,
-            src,
-            unsafe { CStr::from_bytes_with_nul_unchecked(b"input.s\0") },
-        )?;
+        let data = Data::new(self.get(), DataKind::Source, src, unsafe {
+            CStr::from_bytes_with_nul_unchecked(b"input.s\0")
+        })?;
         let mut data_set = DataSet::new(self.get())?;
         data_set.add(&data)?;
         let assembled = self.do_action(
@@ -399,10 +370,7 @@ impl Comgr {
             iter::once(unsafe { self.get_code_object_version_flag() }),
             None,
         )?;
-        assembled.get_data(
-            amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_RELOCATABLE,
-            0,
-        )
+        assembled.get_data(DataKind::Relocatable, 0)
     }
 
     fn do_action<'a, 'cstr>(
@@ -411,7 +379,7 @@ impl Comgr {
         input: &DataSet,
         isa: &CStr,
         options: impl Iterator<Item = &'cstr CStr>,
-        language: Option<amd_comgr_3::amd_comgr_language_t>,
+        language: Option<Language>,
     ) -> Result<DataSet<'a>> {
         let output = DataSet::new(self.get())?;
         let action = ActionInfo::new(self.get(), isa)?;

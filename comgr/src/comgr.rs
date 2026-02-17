@@ -1,7 +1,7 @@
 use std::ffi::CStr;
 use std::{mem, ptr};
 
-use crate::amd_comgr;
+use crate::amd_comgr_2;
 use crate::amd_comgr_3;
 
 #[derive(Debug, Clone, Copy)]
@@ -15,14 +15,14 @@ trait IntoResult<T> {
     fn into_result(self) -> Result<T>;
 }
 
-impl IntoResult<()> for amd_comgr::amd_comgr_status_t {
+impl IntoResult<()> for amd_comgr_2::amd_comgr_status_t {
     fn into_result(self) -> Result<()> {
         match self {
-            amd_comgr::amd_comgr_status_t::AMD_COMGR_STATUS_SUCCESS => Ok(()),
-            amd_comgr::amd_comgr_status_t::AMD_COMGR_STATUS_ERROR_INVALID_ARGUMENT => {
+            amd_comgr_2::amd_comgr_status_t::AMD_COMGR_STATUS_SUCCESS => Ok(()),
+            amd_comgr_2::amd_comgr_status_t::AMD_COMGR_STATUS_ERROR_INVALID_ARGUMENT => {
                 Err(Error::InvalidArgument)
             }
-            amd_comgr::amd_comgr_status_t::AMD_COMGR_STATUS_ERROR_OUT_OF_RESOURCES => {
+            amd_comgr_2::amd_comgr_status_t::AMD_COMGR_STATUS_ERROR_OUT_OF_RESOURCES => {
                 Err(Error::OutOfResources)
             }
             _ => Err(Error::Generic),
@@ -56,70 +56,101 @@ impl<T: IntoResult<()>> And for T {
     }
 }
 
-impl Into<amd_comgr_3::amd_comgr_data_t> for amd_comgr::amd_comgr_data_t {
+impl Into<amd_comgr_3::amd_comgr_data_t> for amd_comgr_2::amd_comgr_data_t {
     fn into(self) -> amd_comgr_3::amd_comgr_data_t {
         unsafe { mem::transmute(self) }
     }
 }
 
-impl Into<amd_comgr::amd_comgr_data_t> for amd_comgr_3::amd_comgr_data_t {
-    fn into(self) -> amd_comgr::amd_comgr_data_t {
+impl Into<amd_comgr_2::amd_comgr_data_t> for amd_comgr_3::amd_comgr_data_t {
+    fn into(self) -> amd_comgr_2::amd_comgr_data_t {
         unsafe { mem::transmute(self) }
     }
 }
 
-impl Into<amd_comgr::amd_comgr_data_kind_t> for amd_comgr_3::amd_comgr_data_kind_t {
-    fn into(self) -> amd_comgr::amd_comgr_data_kind_t {
-        if self.0 <= amd_comgr::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_LAST.0 {
-            return amd_comgr::amd_comgr_data_kind_t(self.0);
+pub(crate) enum DataKind {
+    Source,
+    Bitcode,
+    Relocatable,
+    Executable,
+}
+
+impl Into<amd_comgr_2::amd_comgr_data_kind_t> for DataKind {
+    fn into(self) -> amd_comgr_2::amd_comgr_data_kind_t {
+        match self {
+            DataKind::Source => amd_comgr_2::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_SOURCE,
+            DataKind::Bitcode => amd_comgr_2::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_BC,
+            DataKind::Relocatable => {
+                amd_comgr_2::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_RELOCATABLE
+            }
+            DataKind::Executable => {
+                amd_comgr_2::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_EXECUTABLE
+            }
         }
-        unreachable!()
     }
 }
 
-impl Into<amd_comgr_3::amd_comgr_data_set_t> for amd_comgr::amd_comgr_data_set_t {
+impl Into<amd_comgr_3::amd_comgr_data_kind_t> for DataKind {
+    fn into(self) -> amd_comgr_3::amd_comgr_data_kind_t {
+        match self {
+            DataKind::Source => amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_SOURCE,
+            DataKind::Bitcode => amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_BC,
+            DataKind::Relocatable => {
+                amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_RELOCATABLE
+            }
+            DataKind::Executable => {
+                amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_EXECUTABLE
+            }
+        }
+    }
+}
+
+impl Into<amd_comgr_3::amd_comgr_data_set_t> for amd_comgr_2::amd_comgr_data_set_t {
     fn into(self) -> amd_comgr_3::amd_comgr_data_set_t {
         unsafe { mem::transmute(self) }
     }
 }
 
-impl Into<amd_comgr::amd_comgr_data_set_t> for amd_comgr_3::amd_comgr_data_set_t {
-    fn into(self) -> amd_comgr::amd_comgr_data_set_t {
+impl Into<amd_comgr_2::amd_comgr_data_set_t> for amd_comgr_3::amd_comgr_data_set_t {
+    fn into(self) -> amd_comgr_2::amd_comgr_data_set_t {
         unsafe { mem::transmute(self) }
     }
 }
 
-impl Into<amd_comgr_3::amd_comgr_action_info_t> for amd_comgr::amd_comgr_action_info_t {
+impl Into<amd_comgr_3::amd_comgr_action_info_t> for amd_comgr_2::amd_comgr_action_info_t {
     fn into(self) -> amd_comgr_3::amd_comgr_action_info_t {
         unsafe { mem::transmute(self) }
     }
 }
 
-impl Into<amd_comgr::amd_comgr_action_info_t> for amd_comgr_3::amd_comgr_action_info_t {
-    fn into(self) -> amd_comgr::amd_comgr_action_info_t {
+impl Into<amd_comgr_2::amd_comgr_action_info_t> for amd_comgr_3::amd_comgr_action_info_t {
+    fn into(self) -> amd_comgr_2::amd_comgr_action_info_t {
         unsafe { mem::transmute(self) }
     }
 }
 
-impl Into<amd_comgr::amd_comgr_language_t> for amd_comgr_3::amd_comgr_language_t {
-    fn into(self) -> amd_comgr::amd_comgr_language_t {
+pub(crate) enum Language {
+    OpenCL20,
+    HIP,
+    LLVMIR,
+}
+
+impl Into<amd_comgr_2::amd_comgr_language_t> for Language {
+    fn into(self) -> amd_comgr_2::amd_comgr_language_t {
         match self {
-            amd_comgr_3::amd_comgr_language_t::AMD_COMGR_LANGUAGE_NONE => {
-                amd_comgr::amd_comgr_language_t::AMD_COMGR_LANGUAGE_NONE
-            }
-            amd_comgr_3::amd_comgr_language_t::AMD_COMGR_LANGUAGE_OPENCL_1_2 => {
-                amd_comgr::amd_comgr_language_t::AMD_COMGR_LANGUAGE_OPENCL_1_2
-            }
-            amd_comgr_3::amd_comgr_language_t::AMD_COMGR_LANGUAGE_OPENCL_2_0 => {
-                amd_comgr::amd_comgr_language_t::AMD_COMGR_LANGUAGE_OPENCL_2_0
-            }
-            amd_comgr_3::amd_comgr_language_t::AMD_COMGR_LANGUAGE_HIP => {
-                amd_comgr::amd_comgr_language_t::AMD_COMGR_LANGUAGE_HIP
-            }
-            amd_comgr_3::amd_comgr_language_t::AMD_COMGR_LANGUAGE_LLVM_IR => {
-                amd_comgr::amd_comgr_language_t::AMD_COMGR_LANGUAGE_LLVM_IR
-            }
-            _ => unreachable!(),
+            Language::OpenCL20 => amd_comgr_2::amd_comgr_language_t::AMD_COMGR_LANGUAGE_OPENCL_2_0,
+            Language::HIP => amd_comgr_2::amd_comgr_language_t::AMD_COMGR_LANGUAGE_HIP,
+            Language::LLVMIR => amd_comgr_2::amd_comgr_language_t::AMD_COMGR_LANGUAGE_LLVM_IR,
+        }
+    }
+}
+
+impl Into<amd_comgr_3::amd_comgr_language_t> for Language {
+    fn into(self) -> amd_comgr_3::amd_comgr_language_t {
+        match self {
+            Language::OpenCL20 => amd_comgr_3::amd_comgr_language_t::AMD_COMGR_LANGUAGE_OPENCL_2_0,
+            Language::HIP => amd_comgr_3::amd_comgr_language_t::AMD_COMGR_LANGUAGE_HIP,
+            Language::LLVMIR => amd_comgr_3::amd_comgr_language_t::AMD_COMGR_LANGUAGE_LLVM_IR,
         }
     }
 }
@@ -137,25 +168,25 @@ pub(crate) enum ActionKind {
 }
 
 impl ActionKind {
-    fn into_v2(self) -> amd_comgr::amd_comgr_action_kind_t {
+    fn into_v2(self) -> amd_comgr_2::amd_comgr_action_kind_t {
         match self {
             ActionKind::SourceToPreprocessor => {
-                amd_comgr::amd_comgr_action_kind_t::AMD_COMGR_ACTION_SOURCE_TO_PREPROCESSOR
+                amd_comgr_2::amd_comgr_action_kind_t::AMD_COMGR_ACTION_SOURCE_TO_PREPROCESSOR
             }
             ActionKind::LinkBcToBc => {
-                amd_comgr::amd_comgr_action_kind_t::AMD_COMGR_ACTION_LINK_BC_TO_BC
+                amd_comgr_2::amd_comgr_action_kind_t::AMD_COMGR_ACTION_LINK_BC_TO_BC
             }
             ActionKind::CodegenBcToRelocatable => {
-                amd_comgr::amd_comgr_action_kind_t::AMD_COMGR_ACTION_CODEGEN_BC_TO_RELOCATABLE
+                amd_comgr_2::amd_comgr_action_kind_t::AMD_COMGR_ACTION_CODEGEN_BC_TO_RELOCATABLE
             }
             ActionKind::LinkRelocatableToExecutable => {
-                amd_comgr::amd_comgr_action_kind_t::AMD_COMGR_ACTION_LINK_RELOCATABLE_TO_EXECUTABLE
+                amd_comgr_2::amd_comgr_action_kind_t::AMD_COMGR_ACTION_LINK_RELOCATABLE_TO_EXECUTABLE
             }
             ActionKind::AssembleSourceToRelocatable => {
-                amd_comgr::amd_comgr_action_kind_t::AMD_COMGR_ACTION_ASSEMBLE_SOURCE_TO_RELOCATABLE
+                amd_comgr_2::amd_comgr_action_kind_t::AMD_COMGR_ACTION_ASSEMBLE_SOURCE_TO_RELOCATABLE
             }
             ActionKind::AddDeviceLibrariesV2 => {
-                amd_comgr::amd_comgr_action_kind_t::AMD_COMGR_ACTION_ADD_DEVICE_LIBRARIES
+                amd_comgr_2::amd_comgr_action_kind_t::AMD_COMGR_ACTION_ADD_DEVICE_LIBRARIES
             }
             _ => unreachable!(),
         }
@@ -232,12 +263,7 @@ pub struct Bitcode<'a>(pub(crate) DataSet<'a>);
 
 impl<'a> Bitcode<'a> {
     pub fn get_data(&self) -> Result<Vec<u8>> {
-        self.0
-            .get_data(
-                amd_comgr_3::amd_comgr_data_kind_t::AMD_COMGR_DATA_KIND_BC,
-                0,
-            )?
-            .get_data()
+        self.0.get_data(DataKind::Bitcode, 0)?.get_data()
     }
 }
 
@@ -292,7 +318,7 @@ impl<'a> ActionInfo<'a> {
         })
     }
 
-    pub(crate) fn set_language(&self, language: amd_comgr_3::amd_comgr_language_t) -> Result<()> {
+    pub(crate) fn set_language(&self, language: Language) -> Result<()> {
         with!(self.1, comgr => {
             comgr
                 .amd_comgr_action_info_set_language(self.0.into(), language.into())
@@ -345,11 +371,7 @@ impl<'a> DataSet<'a> {
         })
     }
 
-    pub(crate) fn get_data(
-        &self,
-        kind: amd_comgr_3::amd_comgr_data_kind_t,
-        index: usize,
-    ) -> Result<Data<'a>> {
+    pub(crate) fn get_data(&self, kind: DataKind, index: usize) -> Result<Data<'a>> {
         let output = unsafe { self.1.action_data_get_data(self.0, kind, index) }?;
         Ok(Data(output, self.1))
     }
@@ -373,7 +395,7 @@ pub(crate) struct Data<'a>(amd_comgr_3::amd_comgr_data_t, &'a LibComgr);
 impl<'a> Data<'a> {
     pub(crate) fn new(
         comgr: &'a LibComgr,
-        kind: amd_comgr_3::amd_comgr_data_kind_t,
+        kind: DataKind,
         data: &[u8],
         name: &CStr,
     ) -> Result<Data<'a>> {
@@ -413,7 +435,7 @@ impl<'a> Drop for Data<'a> {
 pub(crate) enum LibComgr {
     // Comgr version 1, 2
     // for backward compatability
-    V2(amd_comgr::LibComgr),
+    V2(amd_comgr_2::LibComgr),
     // Comgr version 3
     V3(amd_comgr_3::LibComgr),
 }
@@ -431,7 +453,7 @@ impl LibComgr {
         let (mut major, mut minor) = mem::zeroed();
         get_version(&mut major, &mut minor);
         if major == 2 && minor < 9 || major < 2 {
-            let library = amd_comgr::LibComgr::from_library(library)?;
+            let library = amd_comgr_2::LibComgr::from_library(library)?;
             return Ok(LibComgr::V2(library));
         }
         let library = amd_comgr_3::LibComgr::from_library(library)?;
@@ -446,8 +468,8 @@ impl LibComgr {
             return Ok(LibComgr::V3(library));
         }
         Ok(LibComgr::V2(
-            amd_comgr::LibComgr::new("libamd_comgr.so.2")
-                .or_else(|_| amd_comgr::LibComgr::new("/opt/rocm/lib/libamd_comgr.so.2"))?,
+            amd_comgr_2::LibComgr::new("libamd_comgr.so.2")
+                .or_else(|_| amd_comgr_2::LibComgr::new("/opt/rocm/lib/libamd_comgr.so.2"))?,
         ))
     }
 
@@ -463,7 +485,7 @@ impl LibComgr {
     unsafe fn action_data_get_data(
         &self,
         data_set: amd_comgr_3::amd_comgr_data_set_t,
-        kind: amd_comgr_3::amd_comgr_data_kind_t,
+        kind: DataKind,
         index: usize,
     ) -> Result<amd_comgr_3::amd_comgr_data_t> {
         with!(self, comgr => {
@@ -472,10 +494,7 @@ impl LibComgr {
         })
     }
 
-    unsafe fn create_data(
-        &self,
-        kind: amd_comgr_3::amd_comgr_data_kind_t,
-    ) -> Result<amd_comgr_3::amd_comgr_data_t> {
+    unsafe fn create_data(&self, kind: DataKind) -> Result<amd_comgr_3::amd_comgr_data_t> {
         with!(self, comgr => {
             let mut data = mem::zeroed();
             comgr.amd_comgr_create_data(kind.into(), &mut data).and(data.into())
