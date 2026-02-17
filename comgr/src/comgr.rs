@@ -4,12 +4,43 @@ use std::{mem, ptr};
 use crate::amd_comgr_2;
 use crate::amd_comgr_3;
 
+macro_rules! with {
+    ($wrapper:expr, $comgr:ident => $expr:expr) => {
+        match $wrapper {
+            LibComgr::V2($comgr) => unsafe { $expr },
+            LibComgr::V3($comgr) => unsafe { $expr },
+        }
+    };
+}
+
+macro_rules! with_v2 {
+    ($wrapper:expr, $comgr:ident => $expr:expr) => {
+        if let LibComgr::V2($comgr) = $wrapper {
+            unsafe { $expr }
+        } else {
+            unreachable!()
+        }
+    };
+}
+
+macro_rules! with_v3 {
+    ($wrapper:expr, $comgr:ident => $expr:expr) => {
+        if let LibComgr::V3($comgr) = $wrapper {
+            unsafe { $expr }
+        } else {
+            unreachable!()
+        }
+    };
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum Error {
     Generic,
     InvalidArgument,
     OutOfResources,
 }
+
+pub type Result<T> = std::result::Result<T, Error>;
 
 trait IntoResult<T> {
     fn into_result(self) -> Result<T>;
@@ -217,37 +248,6 @@ impl ActionKind {
             _ => unreachable!(),
         }
     }
-}
-
-pub type Result<T> = std::result::Result<T, Error>;
-
-macro_rules! with {
-    ($wrapper:expr, $comgr:ident => $expr:expr) => {
-        match $wrapper {
-            LibComgr::V2($comgr) => unsafe { $expr },
-            LibComgr::V3($comgr) => unsafe { $expr },
-        }
-    };
-}
-
-macro_rules! with_v2 {
-    ($wrapper:expr, $comgr:ident => $expr:expr) => {
-        if let LibComgr::V2($comgr) = $wrapper {
-            unsafe { $expr }
-        } else {
-            unreachable!()
-        }
-    };
-}
-
-macro_rules! with_v3 {
-    ($wrapper:expr, $comgr:ident => $expr:expr) => {
-        if let LibComgr::V3($comgr) = $wrapper {
-            unsafe { $expr }
-        } else {
-            unreachable!()
-        }
-    };
 }
 
 #[allow(unused_must_use)]
