@@ -16,8 +16,6 @@ use std::ptr::{self, NonNull};
 use std::sync::Mutex;
 use zluda_dark_api::{CUmoduleContent, FatbinFileKind};
 
-const EMPTY_MODULE: &'static str = include_str!("empty_module.ptx");
-
 pub(crate) type Module = LiveCheck<ModuleData>;
 
 impl ZludaObject for ModuleData {
@@ -287,6 +285,51 @@ fn load_kernel_metadata(
     Ok((hipfix_max_group_sizes, sm_version))
 }
 
+/// Splits a PTX module into one module per `.entry`, keeping only the
+/// version/target header. Module-level `.global` data is intentionally omitted:
+/// it is what makes otherwise independent kernel translation fail in some
+/// modules, and kernels that need it will be dropped by the retry below.
+fn split_ptx_entries(text: &str) -> Vec<String> {
+    let mut starts = Vec::new();
+    let mut pos = 0;
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with(".entry ") || trimmed.starts_with(".visible .entry ") {
+            starts.push(pos);
+        }
+        pos += line.len();
+    }
+    if starts.is_empty() {
+        return Vec::new();
+    }
+    let mut header = String::new();
+    let mut has_version = false;
+    let mut has_target = false;
+    let mut has_address_size = false;
+    for line in text[..starts[0]].lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with(".version") && !has_version {
+            header.push_str(line);
+            header.push('\n');
+            has_version = true;
+        } else if trimmed.starts_with(".target") && !has_target {
+            header.push_str(line);
+            header.push('\n');
+            has_target = true;
+        } else if trimmed.starts_with(".address_size") && !has_address_size {
+            header.push_str(line);
+            header.push('\n');
+            has_address_size = true;
+        }
+    }
+    let mut entries = Vec::with_capacity(starts.len());
+    for (index, start) in starts.iter().enumerate() {
+        let end = starts.get(index + 1).copied().unwrap_or(text.len());
+        entries.push(format!("{header}{}", &text[*start..end]));
+    }
+    entries
+}
+
 pub(crate) fn link_build_zluda_module(
     global_state: &super::GlobalState,
     compilation_mode: CompilationMode,
@@ -303,39 +346,58 @@ pub(crate) fn link_build_zluda_module(
             return Ok(binary);
         }
     }
-    // Older CUDA applications have no notion of lazy loading
-    // and will eager load everything even if the module is unused.
-    // For this reason we fallback to empty module since that has potential
-    // to enable a few applications (but only in release mode)
-    let asts = ptx_text
+    // Declared before llvm_modules: modules may borrow the split entries.
+    let mut ptx_entries = Vec::new();
+    let mut llvm_modules = Vec::new();
+    if let Ok(asts) = ptx_text
         .iter()
-        .map(|ptx_mod| {
-            let mut module = ptx::ModuleParser::parse_checked(&*ptx_mod);
-            if !cfg!(debug_assertions) {
-                module = module.or_else(|_| ptx::ModuleParser::parse_checked(EMPTY_MODULE))
-            }
-            module
-        })
+        .map(|ptx_mod| ptx::ModuleParser::parse_checked(&*ptx_mod))
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| CUresult::CUDA_ERROR_INVALID_PTX)?;
-    let mut llvm_module = ptx::to_llvm_module(compilation_mode, asts);
-    if !cfg!(debug_assertions) {
-        llvm_module = llvm_module.or_else(|_| {
-            ptx::to_llvm_module(
-                compilation_mode,
-                vec![ptx::ModuleParser::parse_checked(EMPTY_MODULE)
-                    .map_err(|_| ptx::TranslateError::Todo)?],
-            )
-        });
+    {
+        if let Ok(llvm_module) = ptx::to_llvm_module(compilation_mode, asts) {
+            llvm_modules.push(llvm_module);
+        }
     }
-    let llvm_module = llvm_module.map_err(|_| CUresult::CUDA_ERROR_INVALID_PTX)?;
+
+    // Some modules contain a kernel that ZLUDA's PTX translator cannot handle.
+    // Recompiling the whole module as an empty one removes every kernel in it.
+    // Instead, retry per entry and keep the entries that translate.
+    if llvm_modules.is_empty() {
+        for ptx_mod in ptx_text {
+            ptx_entries.extend(split_ptx_entries(ptx_mod));
+        }
+        let asts = ptx_entries
+            .iter()
+            .filter_map(|entry| ptx::ModuleParser::parse_checked(entry).ok())
+            .collect::<Vec<_>>();
+        if !asts.is_empty() {
+            if let Ok(llvm_module) = ptx::to_llvm_module(compilation_mode, asts) {
+                llvm_modules.push(llvm_module);
+            }
+        }
+    }
+    if llvm_modules.is_empty() {
+        for entry in &ptx_entries {
+            let Ok(ast) = ptx::ModuleParser::parse_checked(entry) else {
+                continue;
+            };
+            if let Ok(llvm_module) = ptx::to_llvm_module(compilation_mode, vec![ast]) {
+                llvm_modules.push(llvm_module);
+            }
+        }
+    }
+    if llvm_modules.is_empty() {
+        return Err(CUresult::CUDA_ERROR_INVALID_PTX);
+    }
+
+    let linker_module = llvm_modules[0].metadata.to_elf_section();
     let binary = global_state
         .comgr
         .compile(
             compilation_mode,
             isa,
-            ptx::Module::get_bitcode_multi(std::iter::once(&llvm_module)).into_iter(),
-            &llvm_module.metadata.to_elf_section(),
+            ptx::Module::get_bitcode_multi(llvm_modules.iter()).into_iter(),
+            &linker_module,
         )
         .map_err(comgr_error_to_cuda)?;
     if let Some(ref cache) = global_state.kernel_cache {
