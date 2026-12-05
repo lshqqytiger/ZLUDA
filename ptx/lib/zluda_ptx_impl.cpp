@@ -1763,16 +1763,26 @@ extern "C"
         return __llvm_fshr_i32(b, a, c);
     }
 
-    uint32_t __ockl_udot4(uint32_t, uint32_t, uint32_t, bool) __attribute__((device));
     uint32_t FUNC(dp4a_u32_u32)(uint32_t a, uint32_t b, uint32_t c)
     {
-        return __ockl_udot4(a, b, c, false);
+        // gfx90c does not provide __ockl_udot4; implement the byte dot
+        // product directly so this also works on pre-gfx906 devices.
+        return c
+            + (uint32_t)(uint8_t)(a      ) * (uint8_t)(b      )
+            + (uint32_t)(uint8_t)(a >>  8) * (uint8_t)(b >>  8)
+            + (uint32_t)(uint8_t)(a >> 16) * (uint8_t)(b >> 16)
+            + (uint32_t)(uint8_t)(a >> 24) * (uint8_t)(b >> 24);
     }
 
-    int32_t __ockl_sdot4(int32_t, int32_t, int32_t, bool) __attribute__((device));
     int32_t FUNC(dp4a_s32_s32)(int32_t a, int32_t b, int32_t c)
     {
-        return __ockl_sdot4(a, b, c, false);
+        // Same for the signed variant; __ockl_sdot4 currently returns zero
+        // for these kernels on gfx90c.
+        return c
+            + (int32_t)(int8_t)(a      ) * (int8_t)(b      )
+            + (int32_t)(int8_t)(a >>  8) * (int8_t)(b >>  8)
+            + (int32_t)(int8_t)(a >> 16) * (int8_t)(b >> 16)
+            + (int32_t)(int8_t)(a >> 24) * (int8_t)(b >> 24);
     }
 }
 __device__ uint32_t __llvm_amdgcn_ballot_i32(bool) __asm("llvm.amdgcn.ballot.i32");
