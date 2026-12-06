@@ -552,7 +552,7 @@ static __device__ void sust_b_zero(Surface surf_arg, typename Coordinates<geo>::
 extern "C"
 {
 #define atomic_inc(NAME, SUCCESS, FAILURE, SCOPE, SPACE)                                                                              \
-    uint32_t FUNC(NAME)(SPACE uint32_t * ptr, uint32_t threshold)                                                                     \
+    uint32_t FUNC(NAME)(SPACE uint32_t *ptr, uint32_t threshold)                                                                      \
     {                                                                                                                                 \
         uint32_t expected = *ptr;                                                                                                     \
         uint32_t desired;                                                                                                             \
@@ -564,7 +564,7 @@ extern "C"
     }
 
 #define atomic_dec(NAME, SUCCESS, FAILURE, SCOPE, SPACE)                                                                              \
-    uint32_t FUNC(NAME)(SPACE uint32_t * ptr, uint32_t threshold)                                                                     \
+    uint32_t FUNC(NAME)(SPACE uint32_t *ptr, uint32_t threshold)                                                                      \
     {                                                                                                                                 \
         uint32_t expected = *ptr;                                                                                                     \
         uint32_t desired;                                                                                                             \
