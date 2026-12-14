@@ -377,12 +377,29 @@ pub(crate) fn link_build_zluda_module(
         }
     }
     if llvm_modules.is_empty() {
+        let ptx_debug = std::env::var_os("ZLUDA_PTX_DEBUG").is_some();
         for entry in &ptx_entries {
-            let Ok(ast) = ptx::ModuleParser::parse_checked(entry) else {
-                continue;
+            let entry_name = entry
+                .lines()
+                .find_map(|l| l.trim().strip_prefix(".entry ").or_else(|| l.trim().strip_prefix(".visible .entry ")))
+                .map(|l| l.split_whitespace().next().unwrap_or("?").to_string())
+                .unwrap_or_else(|| "?".to_string());
+            let ast = match ptx::ModuleParser::parse_checked(entry) {
+                Ok(ast) => ast,
+                Err(e) => {
+                    if ptx_debug {
+                        eprintln!("zluda_ptx_fail parse entry={} err={:?}", entry_name, e);
+                    }
+                    continue;
+                }
             };
-            if let Ok(llvm_module) = ptx::to_llvm_module(compilation_mode, vec![ast]) {
-                llvm_modules.push(llvm_module);
+            match ptx::to_llvm_module(compilation_mode, vec![ast]) {
+                Ok(llvm_module) => llvm_modules.push(llvm_module),
+                Err(e) => {
+                    if ptx_debug {
+                        eprintln!("zluda_ptx_fail translate entry={} err={:?}", entry_name, e);
+                    }
+                }
             }
         }
     }
