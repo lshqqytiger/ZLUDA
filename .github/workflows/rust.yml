@@ -5,7 +5,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  ROCM_VERSION: "7.1.1"
+  ROCM_VERSION: "7.2.4"
 
 jobs:
   release:
@@ -77,9 +77,9 @@ jobs:
           asset_name: ZLUDA-linux-amd64.tar.gz
           asset_content_type: application/gzip
 
-  build_win_5:
+  build_win_legacy:
     name: Build and publish (Windows)
-    runs-on: windows-2019
+    runs-on: windows-2022
     needs: release
     steps:
       - uses: actions/checkout@v4
@@ -127,9 +127,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
-      - name: Install AMD HIP SDK 7.1
+      - name: Install AMD HIP SDK 7.2
         run: |
-          C:\msys64\usr\bin\wget.exe https://download.amd.com/developer/eula/rocm-hub/AMD-Software-PRO-Edition-26.Q1-Win11-For-HIP.exe -O "amdgpu-install.exe"
+          C:\msys64\usr\bin\wget.exe https://download.amd.com/developer/eula/rocm-hub/AMD-Software-PRO-Edition-26.Q3-Win11-For-HIP.exe -O "amdgpu-install.exe"
           .\amdgpu-install.exe -Install -View:1
           Start-Sleep -Seconds 60
           $setupId = (Get-Process ATISetup).id
