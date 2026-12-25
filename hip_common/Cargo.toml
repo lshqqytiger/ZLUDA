@@ -21,6 +21,3 @@ rustc-hash = "1.1"
 goblin = { version = "0.5.1", default-features = false, features = ["elf64", "elf32", "endian_fd"] }
 memchr = "2.5.0"
 libloading = "0.8"
-
-[build-dependencies]
-capnpc = "0.17.2"

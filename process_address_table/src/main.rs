@@ -77,15 +77,17 @@ unsafe fn main_impl() {
         // Done purely to force load of nvcuda64.dll on Windows
         cu_get_proc_address("cuInit\0".as_ptr() as _, &mut ptr::null_mut(), 0, 0);
         let nvcuda64 = Library::new(os::CUDA_IMPL_LIB).unwrap();
-        cu_get_proc_address = nvcuda64
-            .get::<unsafe extern "C" fn(
+        cu_get_proc_address = {
+            #[allow(non_snake_case)]
+            nvcuda64.get::<unsafe extern "C" fn(
                 symbol: *const ::std::os::raw::c_char,
                 pfn: *mut *mut ::std::os::raw::c_void,
                 cudaVersion: ::std::os::raw::c_int,
                 flags: u64,
             ) -> u32>(b"cuGetProcAddress\0")
-            .unwrap()
-            .into_raw();
+        }
+        .unwrap()
+        .into_raw();
         nvcuda64
     } else {
         Library::new(os::CUDA_IMPL_LIB).unwrap()

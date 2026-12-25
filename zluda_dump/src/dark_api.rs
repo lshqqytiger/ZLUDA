@@ -53,7 +53,7 @@ pub(crate) fn override_export_table(
                     length = known_fns_bitmap.len();
                 } else {
                     // guess
-                    length = (0..usize::max_value())
+                    length = (0..usize::MAX)
                         .position(|offset| unsafe {
                             *((*export_table_mut) as *mut usize).add(offset)
                                 < MINIMUM_FUNCTION_ADDRESS

@@ -3,7 +3,7 @@
 extern crate detours_sys;
 extern crate winapi;
 
-use std::{ffi::c_void, mem, path::PathBuf, ptr, slice, usize};
+use std::{ffi::c_void, mem, path::PathBuf, ptr, slice};
 
 use detours_sys::{
     DetourAttach, DetourRestoreAfterWith, DetourTransactionAbort, DetourTransactionBegin,
