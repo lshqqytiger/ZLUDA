@@ -1,4 +1,3 @@
-extern crate lazy_static;
 #[cfg(test)]
 extern crate paste;
 extern crate ptx;

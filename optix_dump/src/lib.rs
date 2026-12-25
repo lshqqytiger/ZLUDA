@@ -1,6 +1,3 @@
-#[macro_use]
-extern crate lazy_static;
-
 use cuda_types::*;
 use paste::paste;
 use std::io::Write;
@@ -8,7 +5,7 @@ use std::{
     ffi::{c_void, CStr},
     fs::File,
     mem, ptr,
-    sync::{atomic::AtomicUsize, Mutex},
+    sync::{self, atomic::AtomicUsize},
 };
 use winapi::{
     shared::{
@@ -243,9 +240,8 @@ impl GlobalState {
 
 unsafe impl Send for GlobalState {}
 
-lazy_static! {
-    static ref GLOBAL_STATE: Mutex<Option<GlobalState>> = Mutex::new(None);
-}
+static GLOBAL_STATE: sync::LazyLock<sync::Mutex<Option<GlobalState>>> =
+    sync::LazyLock::new(|| sync::Mutex::new(None));
 
 const OPTIX_PATH: &'static str = "C:\\Windows\\System32\\DriverStore\\FileRepository\\nvmdui.inf_amd64_0085e40375a3f44a\\nvoptix.dll\0";
 const OPTIX6_PATH: &'static str = "C:\\dev\\OptiX SDK 6.5.0\\bin64\\optix.6.5.0.dll\0";

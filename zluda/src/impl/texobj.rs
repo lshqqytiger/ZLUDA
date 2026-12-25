@@ -2,9 +2,8 @@ use super::hipfix;
 use crate::hip_call_cuda;
 use cuda_types::*;
 use hip_runtime_sys::*;
-use lazy_static::lazy_static;
 use rustc_hash::FxHashSet;
-use std::{ptr, sync::Mutex};
+use std::{ptr, sync};
 
 #[repr(C)]
 #[derive(PartialEq, Eq, Hash)]
@@ -12,9 +11,8 @@ pub(crate) struct TextureObject(hipTextureObject_t);
 
 unsafe impl Send for TextureObject {}
 
-lazy_static! {
-    static ref POOL: Mutex<FxHashSet<TextureObject>> = Mutex::new(FxHashSet::default());
-}
+static POOL: sync::LazyLock<sync::Mutex<FxHashSet<TextureObject>>> =
+    sync::LazyLock::new(|| sync::Mutex::new(FxHashSet::default()));
 
 pub(crate) unsafe fn create(
     p_tex_object: *mut hipTextureObject_t,

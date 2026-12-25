@@ -1,6 +1,6 @@
 use std::{
     ffi::{c_void, CStr},
-    mem, ptr,
+    mem, ptr, sync,
 };
 
 use std::os::windows::io::AsRawHandle;
@@ -13,9 +13,8 @@ use winapi::{
 pub(crate) const LIBCUDA_DEFAULT_PATH: &'static str = "C:\\Windows\\System32\\nvcuda.dll";
 const LOAD_LIBRARY_NO_REDIRECT: &'static [u8] = b"ZludaLoadLibraryW_NoRedirect\0";
 const GET_PROC_ADDRESS_NO_REDIRECT: &'static [u8] = b"ZludaGetProcAddress_NoRedirect\0";
-lazy_static! {
-    static ref PLATFORM_LIBRARY: PlatformLibrary = unsafe { PlatformLibrary::new() };
-}
+static PLATFORM_LIBRARY: sync::LazyLock<PlatformLibrary> =
+    sync::LazyLock::new(|| unsafe { PlatformLibrary::new() });
 
 #[allow(non_snake_case)]
 struct PlatformLibrary {

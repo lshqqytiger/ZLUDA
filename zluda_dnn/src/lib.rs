@@ -6,13 +6,11 @@ pub use cudnn::*;
 
 use cuda_types::{CUresult, CUuuid};
 use hip_runtime_sys::*;
-use lazy_static::lazy_static;
 use miopen_sys::*;
-use std::{collections::VecDeque, mem, ptr, sync::Mutex};
+use std::{collections::VecDeque, mem, ptr, sync};
 
-lazy_static! {
-    static ref LAST_ERROR: Mutex<Option<miopenStatus_t>> = Mutex::new(None);
-}
+static LAST_ERROR: sync::LazyLock<sync::Mutex<Option<miopenStatus_t>>> =
+    sync::LazyLock::new(|| sync::Mutex::new(None));
 
 macro_rules! call {
     ($expr:expr) => {{
@@ -1425,12 +1423,11 @@ impl<T> SendableWrapper<T> {
 
 unsafe impl<T> Send for SendableWrapper<T> {}
 
+// TODO: LRU? should size be >2?
 const STICKY_DESCRIPTORS_CAPACITY: usize = 2;
-lazy_static! {
-    // TODO: LRU? should size be >2?
-    static ref STICKY_DESCRIPTORS: Mutex<VecDeque<SendableWrapper<miopenBackendDescriptor_t>>> =
-        Mutex::new(VecDeque::with_capacity(STICKY_DESCRIPTORS_CAPACITY));
-}
+static STICKY_DESCRIPTORS: sync::LazyLock<
+    sync::Mutex<VecDeque<SendableWrapper<miopenBackendDescriptor_t>>>,
+> = sync::LazyLock::new(|| sync::Mutex::new(VecDeque::with_capacity(STICKY_DESCRIPTORS_CAPACITY)));
 
 fn is_descriptor_alive(descriptor: &BackendDescriptor) -> bool {
     if descriptor.kind != BackendDescriptorKind::Sticky {
