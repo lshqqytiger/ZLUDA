@@ -2,7 +2,6 @@ use crate::llvm;
 use crate::ptx;
 use crate::translate;
 use ::comgr::Comgr;
-use comgr::comgr;
 use half::f16;
 use hip_common::CompilationMode;
 use hip_runtime_sys::*;
@@ -12,7 +11,7 @@ use std::ffi::{CStr, CString};
 use std::fmt;
 use std::fmt::{Debug, Display, Formatter};
 use std::mem;
-use std::sync::Once;
+use std::sync;
 use std::{env, fs, path::PathBuf, ptr, str};
 use zluda_llvm::bit_writer::*;
 
@@ -108,7 +107,7 @@ test_ptx!(ld_st, [1u64], [1u64]);
 test_ptx!(ld_st_implicit, [0.5f32, 0.25f32], [0.5f32]);
 test_ptx!(mov, [1u64], [1u64]);
 test_ptx!(mul_lo, [1u64], [2u64]);
-test_ptx!(mul_hi, [u64::max_value()], [1u64]);
+test_ptx!(mul_hi, [u64::MAX], [1u64]);
 test_ptx!(mul24_lo, [0xEA129Bu32], [0xBAF20C63u32]);
 test_ptx!(mul24_hi, [0xEA129Bu32], [0x88F1BAF2u32]);
 test_ptx!(add, [1u64], [2u64]);
@@ -120,7 +119,7 @@ test_ptx!(setp_pred2, [100f32, 23f32], [100f32]);
 test_ptx!(setp_bool, [100f32, 23f32, 9f32], [9f32]);
 test_ptx!(setp_leu, [1f32, f32::NAN], [1f32]);
 test_ptx!(bra, [10u64], [11u64]);
-test_ptx!(not, [0u64], [u64::max_value()]);
+test_ptx!(not, [0u64], [u64::MAX]);
 test_ptx!(shf, [11u32, 12u32], [196608u32]);
 test_ptx!(shl, [11u64], [44u64]);
 test_ptx!(shl_link_hack, [11u64], [44u64]);
@@ -636,15 +635,9 @@ unsafe fn run_cuda<Input: From<u8> + Copy + Debug, Output: From<u8> + Copy + Deb
     result
 }
 
-static mut COMGR: comgr::Result<Comgr> = Err(comgr::Error::Generic);
-static COMGR_INIT: Once = Once::new();
-
-fn get_comgr() -> comgr::Result<&'static Comgr> {
-    COMGR_INIT.call_once(|| unsafe { COMGR = Comgr::find_and_load() });
-    match unsafe { &COMGR } {
-        Ok(c) => Ok(c),
-        Err(e) => Err(*e),
-    }
+fn get_comgr() -> &'static Comgr {
+    static COMGR: sync::LazyLock<Comgr> = sync::LazyLock::new(|| Comgr::find_and_load().unwrap());
+    &COMGR
 }
 
 fn run_hip<Input: From<u8> + Copy + Debug, Output: From<u8> + Copy + Debug + Default>(
@@ -657,7 +650,7 @@ fn run_hip<Input: From<u8> + Copy + Debug, Output: From<u8> + Copy + Debug + Def
 ) -> Result<Vec<Output>, hipError_t> {
     use hip_runtime_sys::*;
     let mut result = vec![0u8.into(); output.len()];
-    let comgr = get_comgr().unwrap();
+    let comgr = get_comgr();
     let isa = unsafe { hip_common::comgr_isa(0)? };
     let compiled = comgr
         .compile(
@@ -739,7 +732,7 @@ unsafe fn test_compile_assert<'a>(ptx_txt: &'a str) -> Result<(), Box<dyn error:
     let ast = ptx::ModuleParser::new().parse(&mut errors, ptx_txt)?;
     assert!(errors.is_empty());
     let zluda_module = translate::to_llvm_module(CompilationMode::Wave32, vec![ast])?;
-    let comgr = get_comgr().unwrap();
+    let comgr = get_comgr();
     let compilation_mode = CompilationMode::Wave32;
     let isa = unsafe { CStr::from_bytes_with_nul_unchecked(b"amdgcn-amd-amdhsa--gfx1030\0") };
     comgr
