@@ -18,6 +18,7 @@ cuda_types = { path = "../cuda_types" }
 hip_common = { path = "../hip_common" }
 hip_runtime-sys = { path = "../hip_runtime-sys" }
 ptx = { path = "../ptx" }
+zluda_log = { path = "../zluda_log" }
 zluda_dark_api = { path = "../zluda_dark_api" }
 num_enum = "0.4"
 lz4-sys = "1.9"

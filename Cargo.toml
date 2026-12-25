@@ -39,6 +39,7 @@ members = [
     "zluda_inject",
     "zluda_lib",
     "zluda_llvm",
+    "zluda_log",
     "zluda_ml",
     "zluda_redirect",
     "zluda_rt",

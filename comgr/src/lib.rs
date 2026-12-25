@@ -12,18 +12,21 @@ use crate::comgr::{DataKind, Language};
 use comgr::{ActionInfo, ActionKind, Data, DataSet, LibComgr, Relocatable, Result};
 use hip_common::CompilationMode;
 use std::{
-    env,
     ffi::CStr,
     iter,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        self,
+        atomic::{AtomicU64, Ordering},
+    },
 };
+use zluda_log::Logger;
+
+static LOGGER: sync::LazyLock<Logger> = sync::LazyLock::new(|| Logger::comgr());
 
 #[cfg(windows)]
 static CODE_OBJECT_VERSION_FLAG: &'static [u8] = b"code_object_v4\0";
 #[cfg(not(windows))]
 static CODE_OBJECT_VERSION_FLAG: &'static [u8] = b"code_object_v5\0";
-
-pub struct Comgr(LibComgr, AtomicU64, u32);
 
 static WAVE32_MODULE: &'static [u8] = include_bytes!("wave32.ll");
 static WAVE32_ON_WAVE64_MODULE: &'static [u8] = include_bytes!("wave32_on_wave64.ll");
@@ -34,17 +37,12 @@ static OS_MODULE: &'static [u8] = include_bytes!("windows.ll");
 #[cfg(not(windows))]
 static OS_MODULE: &'static [u8] = include_bytes!("linux.ll");
 
+pub struct Comgr(LibComgr, AtomicU64);
+
 impl Comgr {
     pub fn find_and_load() -> Result<Self> {
         match unsafe { LibComgr::new() } {
-            Ok(libcomgr) => Ok(Self(
-                libcomgr,
-                AtomicU64::new(1),
-                env::var("ZLUDA_COMGR_LOG_LEVEL")
-                    .unwrap_or("0".into())
-                    .parse()
-                    .expect("Unexpected value for ZLUDA_COMGR_LOG_LEVEL."),
-            )),
+            Ok(libcomgr) => Ok(Self(libcomgr, AtomicU64::new(1))),
             Err(_) => Err(Error::Generic),
         }
     }
@@ -293,9 +291,7 @@ impl Comgr {
                 ]
             }
         };
-        if self.2 == 1 {
-            eprintln!("Compilation is in progress. Please wait...");
-        }
+        zluda_log::info!(LOGGER, "Compilation is in progress. Please wait...");
         let relocatable = self.do_action(
             ActionKind::CodegenBcToRelocatable,
             bc_linking_output,

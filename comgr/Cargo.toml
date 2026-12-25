@@ -10,6 +10,7 @@ rocm5 = ["hip_common/rocm5"]
 [lib]
 
 [dependencies]
+zluda_log = { path = "../zluda_log" }
 libloading = "0.8"
 hip_common = { path = "../hip_common" }
 itertools = "0.10.5"

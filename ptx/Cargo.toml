@@ -11,6 +11,7 @@ rocm5 = ["hip_common/rocm5", "hip_runtime-sys/rocm5", "comgr/rocm5"]
 
 [dependencies]
 hip_common = { path = "../hip_common" }
+zluda_log = { path = "../zluda_log" }
 zluda_llvm = { path = "../zluda_llvm" }
 regex = "1"
 thiserror = "1.0"

@@ -11,9 +11,13 @@ use std::cell::RefCell;
 use std::collections::{btree_map, hash_map, BTreeMap};
 use std::ffi::{CStr, CString};
 use std::num::NonZeroU32;
+use std::sync;
 use std::{borrow::Cow, collections::BTreeSet, hash::Hash, iter, mem, rc::Rc};
 use zluda_llvm::bit_writer::*;
 use zluda_llvm::core::LLVMPrintModuleToString;
+use zluda_log::Logger;
+
+static LOGGER: sync::LazyLock<Logger> = sync::LazyLock::new(|| Logger::ptx());
 
 static ZLUDA_PTX_IMPL_AMD: &'static [u8] = include_bytes!("../lib/zluda_ptx_impl.bc");
 const ZLUDA_PTX_PREFIX: &'static str = "__zluda_ptx_impl__";
@@ -5098,9 +5102,7 @@ impl<'input> IdNameMapBuilder<'input> {
         type_: Option<(ast::Type, ast::StateSpace, Option<u32>)>,
     ) -> Id {
         let id = self.globals.get_or_add_impl(&mut self.id_gen, name.clone());
-        if cfg!(debug_assertions) {
-            eprintln!("{}: {}", id.get(), name.to_owned());
-        }
+        zluda_log::debug!(LOGGER, "{}: {}", id.get(), name.to_owned());
         self.type_check
             .insert(id, type_.map(|(t, ss, align)| (t, ss, align, true)));
         id
@@ -5353,9 +5355,7 @@ impl<'a, 'b, 'input> StringIdResolverScope<'a, 'b, 'input> {
             hash_map::Entry::Occupied(entry) => *entry.get(),
             hash_map::Entry::Vacant(entry) => {
                 let id = id_def.id_gen.next();
-                if cfg!(debug_assertions) {
-                    eprintln!("{}: {}", id.get(), entry.key().to_owned());
-                }
+                zluda_log::debug!(LOGGER, "{}: {}", id.get(), entry.key().to_owned());
                 id_def.type_check.insert(id, type_);
                 entry.insert(id);
                 id
