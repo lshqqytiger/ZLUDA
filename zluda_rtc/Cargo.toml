@@ -10,7 +10,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 libloading = "0.8"
-lazy_static = "1.4"
 
 [package.metadata.zluda]
 linux_names = ["libnvrtc.so.10", "libnvrtc.so.11"]

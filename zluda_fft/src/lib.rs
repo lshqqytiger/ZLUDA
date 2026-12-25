@@ -8,9 +8,8 @@ pub use cufftxt::*;
 
 use cuda_types::*;
 use hipfft_sys::*;
-use lazy_static::lazy_static;
 use slab::Slab;
-use std::{mem, ptr, sync::Mutex};
+use std::{mem, ptr, sync};
 
 #[cfg(debug_assertions)]
 pub(crate) fn unsupported() -> cufftResult {
@@ -42,9 +41,8 @@ pub extern "system" fn cufftXtMakePlanGuru64() {
     unimplemented!()
 }
 
-lazy_static! {
-    static ref PLANS: Mutex<Slab<Plan>> = Mutex::new(Slab::new());
-}
+static PLANS: sync::LazyLock<sync::Mutex<Slab<Plan>>> =
+    sync::LazyLock::new(|| sync::Mutex::new(Slab::new()));
 
 struct Plan {
     handle: hipfftHandle,

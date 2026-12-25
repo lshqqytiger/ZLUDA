@@ -6,9 +6,8 @@ pub use extra::*;
 mod decl;
 
 use hip_runtime_sys::*;
-use lazy_static::lazy_static;
 use rustc_hash::FxHashMap;
-use std::{mem, ptr, sync::Mutex};
+use std::{mem, ptr, sync};
 
 #[cfg(debug_assertions)]
 fn unsupported() -> cudaError_t {
@@ -79,10 +78,8 @@ impl Into<DeviceFunction> for *mut std::ffi::c_void {
     }
 }
 
-lazy_static! {
-    static ref FUNCTION_TABLE: Mutex<FxHashMap<HostFunction, DeviceFunction>> =
-        Mutex::new(FxHashMap::default());
-}
+static FUNCTION_TABLE: sync::LazyLock<sync::Mutex<FxHashMap<HostFunction, DeviceFunction>>> =
+    sync::LazyLock::new(|| sync::Mutex::new(FxHashMap::default()));
 
 #[no_mangle]
 pub extern "system" fn __cudaInitModule(

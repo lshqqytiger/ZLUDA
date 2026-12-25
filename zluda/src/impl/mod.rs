@@ -429,7 +429,7 @@ fn fold_cuda_errors(iter: impl Iterator<Item = Result<(), CUresult>>) -> Result<
     iter.fold(Ok(()), Result::and)
 }
 
-// very similar to lazy_static implementation, but more suitable to our use
+// very similar to LazyLock, but more suitable to our use
 struct Lazy<T: Sync> {
     once: Once,
     value: Cell<MaybeUninit<T>>,

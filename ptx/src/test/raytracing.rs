@@ -2,13 +2,11 @@ use crate::{llvm, translate, ModuleParser};
 use hip_common::raytracing::VariablesBlock;
 use hip_runtime_sys::*;
 use hiprt_sys::*;
-use lazy_static::lazy_static;
 use paste::paste;
 use std::ffi::c_void;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
-use std::{env, ptr};
+use std::{env, ptr, sync};
 use zluda_llvm::bit_writer::*;
 
 macro_rules! test_raytracing {
@@ -28,9 +26,8 @@ macro_rules! test_raytracing {
 }
 
 // HIP-RT is not thread safe
-lazy_static! {
-    static ref HIPRT_MUTEX: Mutex<HipRt> = Mutex::new(unsafe { HipRt::load() }.unwrap());
-}
+static HIPRT_MUTEX: sync::LazyLock<sync::Mutex<HipRt>> =
+    sync::LazyLock::new(|| sync::Mutex::new(unsafe { HipRt::load() }.unwrap()));
 
 unsafe fn test(ptx_txt: &str, llvm_ir: &[u8], llvm_file_name: &str, fn_name: &str) {
     let mut errors = Vec::new();

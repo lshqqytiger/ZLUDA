@@ -2,8 +2,7 @@
 mod nvrtc;
 pub use nvrtc::*;
 
-use lazy_static::lazy_static;
-use std::{env, ffi::c_char, ptr, result, sync::Mutex};
+use std::{env, ffi::c_char, ptr, result, sync};
 
 macro_rules! call {
     ($expr:expr) => {
@@ -17,9 +16,8 @@ macro_rules! call {
     };
 }
 
-lazy_static! {
-    static ref NVRTC: Mutex<Nvrtc> = Mutex::new(Nvrtc::load());
-}
+static NVRTC: sync::LazyLock<sync::Mutex<Nvrtc>> =
+    sync::LazyLock::new(|| sync::Mutex::new(Nvrtc::load()));
 
 trait Then<T> {
     fn then<F: FnOnce(T)>(self, f: F) -> nvrtcResult;

@@ -6,13 +6,11 @@ use std::fmt::Display;
 use std::marker::PhantomData;
 use std::ptr::NonNull;
 use std::str::FromStr;
-use std::{env, error::Error, fs, path::PathBuf, sync::Mutex};
+use std::{env, error::Error, fs, path::PathBuf, sync};
 use std::{io, mem, ptr};
 use trace::TexrefAddress;
 use zluda_dark_api::CUmoduleContent;
 
-#[macro_use]
-extern crate lazy_static;
 extern crate cuda_types;
 
 macro_rules! extern_redirect {
@@ -100,9 +98,8 @@ mod profiler;
 mod side_by_side;
 mod trace;
 
-lazy_static! {
-    static ref GLOBAL_STATE: Mutex<GlobalState> = Mutex::new(GlobalState::new());
-}
+static GLOBAL_STATE: sync::LazyLock<sync::Mutex<GlobalState>> =
+    sync::LazyLock::new(|| sync::Mutex::new(GlobalState::new()));
 
 struct GlobalState {
     log_factory: log::Factory,

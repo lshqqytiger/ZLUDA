@@ -1218,7 +1218,6 @@ version = "0.0.0"
 dependencies = [
  "cuda_types",
  "generic-array",
- "lazy_static",
  "optix_base",
  "paste",
  "sha2",
@@ -1405,7 +1404,6 @@ dependencies = [
  "hiprt-sys",
  "lalrpop",
  "lalrpop-util",
- "lazy_static",
  "libloading",
  "num-traits",
  "paste",
@@ -2421,7 +2419,6 @@ dependencies = [
  "half",
  "hip_common",
  "hip_runtime-sys",
- "lazy_static",
  "libc",
  "lz4-sys",
  "memchr",
@@ -2499,7 +2496,6 @@ dependencies = [
  "cuda_types",
  "hip_common",
  "hip_runtime-sys",
- "lazy_static",
  "miopen-sys",
  "zluda_dark_api",
 ]
@@ -2516,7 +2512,6 @@ dependencies = [
  "dynasmrt",
  "goblin",
  "hip_common",
- "lazy_static",
  "libc",
  "lz4-sys",
  "paste",
@@ -2540,7 +2535,6 @@ dependencies = [
  "cuda_types",
  "hip_common",
  "hipfft-sys",
- "lazy_static",
  "slab",
  "zluda_dark_api",
 ]
@@ -2632,7 +2626,6 @@ dependencies = [
 name = "zluda_rtc"
 version = "0.0.0"
 dependencies = [
- "lazy_static",
  "libloading",
 ]
 
@@ -2643,7 +2636,6 @@ dependencies = [
  "cuda_types",
  "hip_common",
  "hip_runtime-sys",
- "lazy_static",
  "rustc-hash",
  "zluda_dark_api",
 ]

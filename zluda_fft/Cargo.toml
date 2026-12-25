@@ -17,7 +17,6 @@ hip_common = { path = "../hip_common" }
 cuda_types = { path = "../cuda_types" }
 zluda_dark_api = { path = "../zluda_dark_api" }
 slab = "0.4"
-lazy_static = "1.4.0"
 
 [package.metadata.zluda]
 linux_names = ["libcufft.so.10"]
