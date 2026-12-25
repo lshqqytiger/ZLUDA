@@ -1,5 +1,6 @@
 [package]
 description = "Bindings to LLVM's C API"
+edition = "2015"
 repository = "https://gitlab.com/taricorp/llvm-sys.rs"
 readme = "README.md"
 license = "MIT"

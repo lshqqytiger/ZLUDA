@@ -447,9 +447,7 @@ impl LibComgr {
             .or_else(|_| libloading::Library::new("amd_comgr_2.dll"))
             .or_else(|_| libloading::Library::new("amd_comgr.dll"))?;
         let get_version = library
-            .get::<fn(major: *mut usize, minor: *mut usize) -> std::ffi::c_void>(
-                b"amd_comgr_get_version",
-            )?;
+            .get::<fn(major: *mut usize, minor: *mut usize) -> ()>(b"amd_comgr_get_version")?;
         let (mut major, mut minor) = mem::zeroed();
         get_version(&mut major, &mut minor);
         if major == 2 && minor < 9 || major < 2 {

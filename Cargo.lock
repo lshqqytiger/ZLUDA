@@ -202,15 +202,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95e65021d89250bbfe7c2791789ced2c4bdc21b0e8bb59c64f3fd6145a5fd678"
 
 [[package]]
-name = "capnpc"
-version = "0.17.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fbbc3763fb3e6635188e9cc51ee11a26f8777c553ca377430818dbebaaf6042b"
-dependencies = [
- "capnp",
-]
-
-[[package]]
 name = "cargo-platform"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -796,7 +787,6 @@ name = "hip_common"
 version = "0.0.0"
 dependencies = [
  "capnp",
- "capnpc",
  "const_format",
  "cuda_types",
  "goblin",
@@ -2539,7 +2529,6 @@ dependencies = [
  "serde_derive",
  "serde_json",
  "thread-id",
- "wchar",
  "winapi",
  "zluda_dark_api",
 ]
