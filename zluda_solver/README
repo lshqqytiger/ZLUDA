@@ -1,0 +1,2 @@
+bindgen build/wrapper.h -o src/cusolver.rs --allowlist-function="^cusolver.*" --default-enum-style=newtype --no-layout-tests --no-derive-debug -- -Iinclude -x c++
+sed -i -e 's/unsafe extern "C" {//g' -e 's/-> cusolverStatus_t;/-> cusolverStatus_t { crate::unsupported()/g' -e 's/pub fn /#[unsafe(no_mangle)] pub extern "system" fn /g' src/cusolver.rs

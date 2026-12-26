@@ -44,6 +44,7 @@ members = [
     "zluda_optix",
     "zluda_redirect",
     "zluda_rtc",
+    "zluda_solver",
     "zluda_sparse",
 ]
 

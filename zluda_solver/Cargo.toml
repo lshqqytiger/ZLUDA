@@ -1,0 +1,12 @@
+[package]
+name = "zluda_solver"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "cusolver"
+crate-type = ["cdylib"]
+
+[package.metadata.zluda]
+linux_names = ["libcusolver.so.11", "libcusolver.so.12"]
+dump_names = ["libcusolver.so"]
