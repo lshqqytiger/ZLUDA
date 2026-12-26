@@ -6,7 +6,7 @@ use crate::{
     repr_gpu::{self, TrivialHIPAllocator},
     MaybeWeakRefMut, OptixCell, OptixObjectData, TypeTag,
 };
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use hiprt_sys::*;
 use optix_types::*;
 use std::{

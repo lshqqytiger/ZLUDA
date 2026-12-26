@@ -20,7 +20,7 @@ use crate::{
 };
 use comgr::Comgr;
 use hip_common::raytracing::VariablesBlock;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use hiprt_sys::*;
 use optix_types::*;
 use rustc_hash::FxHashMap;
@@ -238,6 +238,18 @@ impl ContextData {
         for buffer_rc in self.buffers.iter() {
             BufferData::load_from_callback(buffer_rc)?;
         }
+        if !self.scene_rebuild_pending {
+            for sampler in self.texture_samplers.iter() {
+                if sampler.borrow()?.buffer_contents_dirty()? {
+                    self.scene_rebuild_pending = true;
+                    break;
+                }
+            }
+        }
+        for buffer_rc in self.buffers.iter() {
+            let mut buffer = buffer_rc.borrow_mut_no_invalidate()?;
+            buffer.contents_dirty = false;
+        }
         Ok(())
     }
 }
@@ -245,6 +257,7 @@ impl ContextData {
 impl Drop for ContextData {
     #[allow(unused_must_use)]
     fn drop(&mut self) {
+        drop(mem::replace(&mut self.scene, Scene::empty()));
         unsafe {
             self.hiprt.hiprtDestroyContext(self.context);
             hipCtxDestroy(self.hip_context);

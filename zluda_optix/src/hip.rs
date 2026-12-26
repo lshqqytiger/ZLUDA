@@ -1,4 +1,4 @@
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use optix_types::RTresult;
 use std::{
     ffi::{c_void, CStr},
@@ -12,7 +12,7 @@ macro_rules! hip {
         #[allow(unused_unsafe)]
         {
             let err = unsafe { $expr };
-            if err != hip_runtime_sys::hipError_t::hipSuccess {
+            if err != hip_runtime::hipError_t::hipSuccess {
                 return Result::Err(err);
             }
         }
@@ -72,7 +72,7 @@ impl Module {
 impl Drop for Module {
     #[allow(unused_must_use)]
     fn drop(&mut self) {
-        hipModuleUnload(self.0);
+        unsafe { hipModuleUnload(self.0) };
     }
 }
 

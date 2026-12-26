@@ -3,11 +3,14 @@ use crate::context::GlobalStack;
 use crate::geometry_instance::{GeometryInstanceChild, GeometryInstanceData};
 use crate::geometry_triangles::GeometryTrianglesData;
 use crate::material::MaterialData;
+use crate::texture_sampler::TextureArray;
 use crate::{
     context::ContextData, hip, program::ProgramData, slice_cast_mut, AlignedBuffer, OptixCell,
 };
 use crate::{hiprt, unwrap_or_continue};
-use hip_runtime_sys::{hipDeviceptr_t, hipMemcpyHtoD};
+use hip_runtime::{
+    hipDeviceptr_t, hipError_t, hipMemcpyHtoD, hipTexObjectDestroy, hipTextureObject_t,
+};
 use hiprt_sys::*;
 use optix_types::RTresult;
 use static_assertions::const_assert_eq;
@@ -157,7 +160,7 @@ impl Scene {
         let mut sampler_ptrs = vec![ptr::null_mut(); context.texture_counter as usize];
         for sampler in context.texture_samplers.iter() {
             let mut sampler = sampler.borrow_mut()?;
-            unsafe { sampler.create_underlying()? };
+            unsafe { sampler.create_underlying(allocator)? };
             sampler_ptrs[sampler.index as usize - 1] = sampler.hip_object;
         }
         allocator.copy_to_device(&sampler_ptrs[..])
@@ -746,6 +749,8 @@ pub(crate) struct TrivialHIPAllocator {
     func_tables: Vec<hiprtCustomFuncTable>,
     scenes: Vec<hiprtScene>,
     allocations: Vec<hipDeviceptr_t>,
+    pub(crate) texture_arrays: Vec<TextureArray>,
+    pub(crate) texture_objects: Vec<hipTextureObject_t>,
     drop_flag: bool,
 }
 
@@ -758,6 +763,8 @@ impl TrivialHIPAllocator {
             func_tables: Vec::new(),
             scenes: Vec::new(),
             allocations: Vec::new(),
+            texture_arrays: Vec::new(),
+            texture_objects: Vec::new(),
             drop_flag: false,
         }
     }
@@ -853,10 +860,31 @@ impl TrivialHIPAllocator {
                         };
                     result.and(destroy_result)
                 });
+        let textures_result =
+            self.texture_objects
+                .iter()
+                .copied()
+                .fold(scenes_result, |result, texture| {
+                    let destroy_result = match unsafe { hipTexObjectDestroy(texture) } {
+                        hipError_t::hipSuccess => Ok(()),
+                        _ => Err(RTresult::RT_ERROR_UNKNOWN),
+                    };
+                    result.and(destroy_result)
+                });
+        let arrays_result = self
+            .texture_arrays
+            .iter()
+            .fold(textures_result, |result, array| {
+                let destroy_result = match unsafe { array.destroy() } {
+                    hipError_t::hipSuccess => Ok(()),
+                    _ => Err(RTresult::RT_ERROR_UNKNOWN),
+                };
+                result.and(destroy_result)
+            });
         self.allocations
             .iter()
             .copied()
-            .fold(scenes_result, |result, dev_ptr| {
+            .fold(arrays_result, |result, dev_ptr| {
                 result.and(hip::free(dev_ptr).map_err(|_| RTresult::RT_ERROR_UNKNOWN))
             })
             .map_err(|_| RTresult::RT_ERROR_UNKNOWN)
@@ -866,7 +894,9 @@ impl TrivialHIPAllocator {
 // In case there is an early exit and we don't get to call .dealloc(...)
 impl Drop for TrivialHIPAllocator {
     fn drop(&mut self) {
-        self.dealloc_impl().ok();
+        if let Err(error) = self.dealloc_impl() {
+            eprintln!("Failed to release HIP scene resources: {}", error.0);
+        }
     }
 }
 

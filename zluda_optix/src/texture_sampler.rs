@@ -1,16 +1,33 @@
 use crate::{
-    buffer::{Buffer, BufferData},
+    buffer::{Buffer, BufferData, BufferMetadata},
     context::{self, Context, ContextData},
-    hip, null_check, null_unwrap, MaybeWeakRefMut, OptixCell, OptixObjectData, TypeTag,
+    hip, null_check, null_unwrap,
+    repr_gpu::TrivialHIPAllocator,
+    MaybeWeakRefMut, OptixCell, OptixObjectData, TypeTag,
 };
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use optix_types::*;
 use std::{
+    convert::TryFrom,
     mem, ptr,
     rc::{Rc, Weak},
 };
 
 pub(crate) type TextureSampler = *const OptixCell<TextureSamplerData>;
+
+pub(crate) enum TextureArray {
+    Single(hipArray_t),
+    Mipmapped(hipMipmappedArray_t),
+}
+
+impl TextureArray {
+    pub(crate) unsafe fn destroy(&self) -> hipError_t {
+        match *self {
+            Self::Single(array) => hipArrayDestroy(array),
+            Self::Mipmapped(array) => hipMipmappedArrayDestroy(array),
+        }
+    }
+}
 
 pub(crate) struct TextureSamplerData {
     pub(crate) context: Weak<OptixCell<ContextData>>,
@@ -63,72 +80,144 @@ impl TextureSamplerData {
         context::create_subobject(context, Self::new, Self::register)
     }
 
-    pub(crate) unsafe fn create_underlying(&mut self) -> Result<(), RTresult> {
+    pub(crate) fn buffer_contents_dirty(&self) -> Result<bool, RTresult> {
+        let buffer = match &self.buffer {
+            Some(buffer) => buffer.upgrade().ok_or(RTresult::RT_ERROR_INVALID_CONTEXT)?,
+            None => return Ok(false),
+        };
+        let buffer = buffer.borrow()?;
+        Ok(buffer.contents_dirty)
+    }
+
+    pub(crate) unsafe fn create_underlying(
+        &mut self,
+        allocator: &mut TrivialHIPAllocator,
+    ) -> Result<(), RTresult> {
         let buffer = match self.buffer {
             Some(ref buffer) => buffer.upgrade().ok_or(RTresult::RT_ERROR_INVALID_CONTEXT)?,
             None => return Err(RTresult::RT_ERROR_INVALID_CONTEXT),
         };
         let buffer = buffer.borrow()?;
-        // TODO: create mipmapped arrays when they work in HIP
-        // Currently hipMipmappedArrayCreate(...) fails, because it's "unuspported"
-        // (tested on Linux ROCm 5.4.3 on RX 6800 XT)
-        let mut hip_texture = ptr::null_mut();
-        let mut array = ptr::null_mut();
-        let array_desc = HIP_ARRAY3D_DESCRIPTOR {
-            Width: buffer.metadata.width as usize,
-            Height: buffer.metadata.height as usize,
-            Depth: buffer.metadata.depth(),
-            Format: buffer.metadata.array_format()?,
-            NumChannels: buffer.metadata.channels()?,
+        let levels = buffer.texture_levels(self.normalized_coordinates)?;
+        self.create_texture(
+            buffer.metadata,
+            &levels,
+            &mut allocator.texture_arrays,
+            &mut allocator.texture_objects,
+        )
+    }
+
+    unsafe fn create_texture(
+        &mut self,
+        metadata: BufferMetadata,
+        levels: &[(hipDeviceptr_t, BufferMetadata)],
+        arrays: &mut Vec<TextureArray>,
+        textures: &mut Vec<hipTextureObject_t>,
+    ) -> Result<(), RTresult> {
+        if levels.is_empty() {
+            return Err(RTresult::RT_ERROR_INVALID_VALUE);
+        }
+        let mut array_desc = HIP_ARRAY3D_DESCRIPTOR {
+            Width: metadata.width as usize,
+            Height: metadata.height as usize,
+            Depth: metadata.depth(),
+            Format: metadata.array_format()?,
+            NumChannels: metadata.channels()?,
             Flags: 0,
         };
-        hip! { hipArray3DCreate(&mut array, &array_desc), RT_ERROR_UNKNOWN };
-        let copy_height = buffer.metadata.height.max(1);
-        let copy_depth = buffer.metadata.depth().max(1);
-        let params = hipMemcpy3DParms {
-            srcArray: ptr::null_mut(),
-            srcPos: hipPos { x: 0, y: 0, z: 0 },
-            srcPtr: hipPitchedPtr {
-                ptr: buffer.pointer_mip0().0,
-                pitch: (buffer.metadata.width * buffer.metadata.element_size) as usize,
-                xsize: buffer.metadata.width as usize,
-                ysize: copy_height as usize,
-            },
-            dstArray: array,
-            dstPos: hipPos { x: 0, y: 0, z: 0 },
-            dstPtr: mem::zeroed::<hipPitchedPtr>(),
-            extent: hipExtent {
-                width: buffer.metadata.width as usize,
-                height: copy_height as usize,
-                depth: copy_depth,
-            },
-            kind: hipMemcpyKind::hipMemcpyDeviceToDevice,
+        let use_mipmaps = self.normalized_coordinates && levels.len() > 1;
+        let (resource_desc, mipmap) = if use_mipmaps {
+            let level_count =
+                u32::try_from(levels.len()).map_err(|_| RTresult::RT_ERROR_INVALID_VALUE)?;
+            let mut mipmap = ptr::null_mut();
+            hip! { hipMipmappedArrayCreate(&mut mipmap, &mut array_desc, level_count), RT_ERROR_UNKNOWN };
+            arrays.push(TextureArray::Mipmapped(mipmap));
+            (
+                HIP_RESOURCE_DESC {
+                    resType: HIPresourcetype::HIP_RESOURCE_TYPE_MIPMAPPED_ARRAY,
+                    res: HIP_RESOURCE_DESC_st__bindgen_ty_1 {
+                        mipmap: HIP_RESOURCE_DESC_st__bindgen_ty_1__bindgen_ty_2 {
+                            hMipmappedArray: mipmap,
+                        },
+                    },
+                    flags: 0,
+                },
+                Some(mipmap),
+            )
+        } else {
+            let mut array = ptr::null_mut();
+            hip! { hipArray3DCreate(&mut array, &array_desc), RT_ERROR_UNKNOWN };
+            arrays.push(TextureArray::Single(array));
+            (
+                HIP_RESOURCE_DESC {
+                    resType: HIPresourcetype::HIP_RESOURCE_TYPE_ARRAY,
+                    res: HIP_RESOURCE_DESC_st__bindgen_ty_1 {
+                        array: HIP_RESOURCE_DESC_st__bindgen_ty_1__bindgen_ty_1 { hArray: array },
+                    },
+                    flags: 0,
+                },
+                None,
+            )
         };
-        hip! { hipMemcpy3D(&params), RT_ERROR_UNKNOWN };
-        let resource_desc = hipResourceDesc {
-            resType: hipResourceType::hipResourceTypeArray,
-            res: hipResourceDesc__bindgen_ty_1 {
-                array: hipResourceDesc__bindgen_ty_1__bindgen_ty_1 { array },
-            },
-        };
-        let tex_desc = hipTextureDesc {
-            addressMode: self.wrap_mode,
-            filterMode: self.filter_mode(),
-            readMode: self.read_mode,
-            sRGB: self.perform_srgb_conversion as i32,
-            borderColor: [0.0, 0.0, 0.0, 0.0],
-            normalizedCoords: self.normalized_coordinates as i32,
-            maxAnisotropy: 0, // other values not supported by HIP
-            mipmapFilterMode: if self.mipmapping == RTfiltermode::RT_FILTER_LINEAR {
-                hipTextureFilterMode::hipFilterModeLinear
+        for (level, (src, metadata)) in levels.iter().enumerate() {
+            let array = if let Some(mipmap) = mipmap {
+                let mut array = ptr::null_mut();
+                hip! { hipMipmappedArrayGetLevel(&mut array, mipmap, level as u32), RT_ERROR_UNKNOWN };
+                array
+            } else if level == 0 {
+                resource_desc.res.array.hArray
             } else {
-                hipTextureFilterMode::hipFilterModePoint
+                break;
+            };
+            let mut copy = mem::zeroed::<hip_Memcpy2D>();
+            copy.srcMemoryType = hipMemoryType::hipMemoryTypeDevice;
+            copy.srcDevice = *src;
+            copy.srcPitch = (metadata.width * metadata.element_size) as usize;
+            copy.dstMemoryType = hipMemoryType::hipMemoryTypeArray;
+            copy.dstArray = array;
+            copy.WidthInBytes = copy.srcPitch;
+            copy.Height = metadata.height.max(1) as usize;
+            hip! { hipMemcpyParam2D(&copy), RT_ERROR_UNKNOWN };
+        }
+        const READ_AS_INTEGER: u32 = 1;
+        const NORMALIZED_COORDINATES: u32 = 2;
+        const SRGB: u32 = 16;
+        let flags = (if self.read_mode == hipTextureReadMode::hipReadModeElementType {
+            READ_AS_INTEGER
+        } else {
+            0
+        }) | (if self.normalized_coordinates {
+            NORMALIZED_COORDINATES
+        } else {
+            0
+        }) | (if self.perform_srgb_conversion {
+            SRGB
+        } else {
+            0
+        });
+        let tex_desc = HIP_TEXTURE_DESC {
+            addressMode: self.wrap_mode.map(|mode| HIPaddress_mode(mode.0)),
+            filterMode: HIPfilter_mode(self.filter_mode().0),
+            flags,
+            maxAnisotropy: 0,
+            mipmapFilterMode: if self.mipmapping == RTfiltermode::RT_FILTER_LINEAR {
+                HIPfilter_mode::HIP_TR_FILTER_MODE_LINEAR
+            } else {
+                HIPfilter_mode::HIP_TR_FILTER_MODE_POINT
             },
-            mipmapLevelBias: 0.0,     // other values not supported by HIP
-            minMipmapLevelClamp: 0.0, // other values not supported by HIP
-            maxMipmapLevelClamp: 0.0, // other values not supported by HIP
+            mipmapLevelBias: 0.0,
+            minMipmapLevelClamp: 0.0,
+            maxMipmapLevelClamp: if use_mipmaps && self.mipmapping != RTfiltermode::RT_FILTER_NONE {
+                (levels.len() - 1) as f32
+            } else {
+                0.0
+            },
+            borderColor: [0.0; 4],
+            reserved: [0; 12],
         };
-        hip! { hipCreateTextureObject(&mut hip_texture, &resource_desc, &tex_desc, ptr::null()), RT_ERROR_UNKNOWN };
+        let mut hip_texture = ptr::null_mut();
+        hip! { hipTexObjectCreate(&mut hip_texture, &resource_desc, &tex_desc, ptr::null()), RT_ERROR_UNKNOWN };
+        textures.push(hip_texture);
         self.hip_object = hip_texture;
         Ok(())
     }

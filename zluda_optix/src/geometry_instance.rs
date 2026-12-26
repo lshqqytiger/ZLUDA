@@ -10,7 +10,7 @@ use crate::{
     variable::{Variable, VariableData},
     MaybeWeakRefMut, OptixCell, OptixObjectData, TypeTag,
 };
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use hiprt_sys::*;
 use optix_types::*;
 use rustc_hash::FxHashMap;

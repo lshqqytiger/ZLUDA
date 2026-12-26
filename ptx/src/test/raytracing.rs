@@ -1,6 +1,6 @@
 use crate::{llvm, translate, ModuleParser};
 use hip_common::raytracing::VariablesBlock;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use hiprt_sys::*;
 use paste::paste;
 use std::ffi::c_void;

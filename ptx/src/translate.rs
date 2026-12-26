@@ -1717,11 +1717,8 @@ fn deparamize_function_body<'input>(
 ) -> Result<(), TranslateError> {
     let mut result = Vec::with_capacity(method.body.as_ref().map(|body| body.len()).unwrap_or(0));
     let has_body = method.body.is_some();
-    let mut return_args_flush: hash_map::HashMap<
-        Id,
-        Id,
-        std::hash::BuildHasherDefault<rustc_hash::FxHasher>,
-    > = FxHashMap::default();
+    let mut return_args_flush: hash_map::HashMap<Id, Id, rustc_hash::FxBuildHasher> =
+        FxHashMap::default();
     if let Some((return_deparams, input_deparams)) = deparams {
         for (index, return_arg) in method.return_arguments.iter_mut().enumerate() {
             if !return_deparams
@@ -1825,11 +1822,7 @@ fn deparamize_function_body<'input>(
 fn deparamize_instruction_ret(
     deparams: Option<&(BitVec, BitVec)>,
     return_arguments: &[ast::VariableDeclaration<Id>],
-    return_args_flush: &std::collections::HashMap<
-        Id,
-        Id,
-        std::hash::BuildHasherDefault<rustc_hash::FxHasher>,
-    >,
+    return_args_flush: &std::collections::HashMap<Id, Id, rustc_hash::FxBuildHasher>,
     result: &mut Vec<Statement<ast::Instruction<TypedArgParams>, TypedArgParams>>,
     ret: ast::Instruction<TypedArgParams>,
 ) -> Result<(), TranslateError> {

@@ -7,7 +7,7 @@ use crate::{
 };
 
 use glam::{Quat, Vec3};
-use hip_runtime_sys::hipDeviceptr_t;
+use hip_runtime::hipDeviceptr_t;
 use hiprt_sys::{hiprtFloat3, hiprtFloat4, hiprtFrame};
 use optix_types::*;
 use std::{

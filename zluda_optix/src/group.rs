@@ -8,7 +8,7 @@ use crate::{
     transform::TransformData,
     MaybeWeakRefMut, OptixCell, OptixObjectData, TypeTag, TypedObjectWeak, UntypedObject,
 };
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use hiprt_sys::*;
 use optix_types::*;
 use std::{

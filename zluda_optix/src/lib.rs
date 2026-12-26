@@ -32,7 +32,7 @@ use geometry_group::{GeometryGroup, GeometryGroupData};
 use geometry_instance::{GeometryInstance, GeometryInstanceData};
 use geometry_triangles::{GeometryTriangles, GeometryTrianglesData};
 use group::{Group, GroupData};
-use hip_runtime_sys::{
+use hip_runtime::{
     hipDeviceAttribute_t, hipDeviceGetAttribute, hipDeviceTotalMem, hipDeviceptr_t, hipMemcpyDtoH,
 };
 use material::{Material, MaterialData};
@@ -91,7 +91,7 @@ macro_rules! hip {
         #[allow(unused_unsafe)]
         {
             let err = unsafe { $expr };
-            if err != hip_runtime_sys::hipError_t::hipSuccess {
+            if err != hip_runtime::hipError_t::hipSuccess {
                 return Result::Err(RTresult::$err);
             }
         }

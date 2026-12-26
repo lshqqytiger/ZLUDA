@@ -13,7 +13,7 @@ use crate::{
 use crate::{div_positive_round_up, eptx, hip, hiprt, repr_gpu, AlignedBuffer, MaybeWeakRefMut};
 use comgr::Comgr;
 use hip_common::raytracing::VariablesBlock;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use hiprt_sys::*;
 use optix_types::*;
 use ptx::{llvm, raytracing, ModuleParserExt};

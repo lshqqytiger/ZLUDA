@@ -5,7 +5,7 @@ extern crate lalrpop_util;
 
 extern crate half;
 #[cfg(test)]
-extern crate hip_runtime_sys as hip;
+extern crate hip_runtime as hip;
 
 lalrpop_mod!(ptx);
 

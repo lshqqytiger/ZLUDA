@@ -3,7 +3,7 @@ use crate::{
     hip, null_check, null_unwrap, null_unwrap_mut, AlignedBuffer, MaybeWeakRefMut, OptixCell,
     OptixObjectData, TypeTag,
 };
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use optix_types::*;
 use std::{
     alloc::Layout,
@@ -31,7 +31,7 @@ impl Drop for BufferAllocation {
     #[allow(unused_must_use)]
     fn drop(&mut self) {
         if self.pointer.0 != ptr::null_mut() {
-            hipFree(self.pointer.0);
+            unsafe { hipFree(self.pointer.0) };
         }
     }
 }
@@ -404,6 +404,17 @@ impl BufferMetadata {
         }
     }
 
+    fn mip_level(self, level: u32) -> Self {
+        if level == 0 {
+            return self;
+        }
+        Self {
+            width: self.width.checked_shr(level).unwrap_or(0).max(1),
+            height: self.height.checked_shr(level).unwrap_or(0).max(1),
+            ..self
+        }
+    }
+
     fn generate_mips(self) -> impl Iterator<Item = Self> {
         std::iter::repeat(()).scan(self, |metadata, _| {
             let result = *metadata;
@@ -432,6 +443,7 @@ enum BufferStorage {
 pub(crate) struct BufferData {
     pub(crate) context: Weak<OptixCell<ContextData>>,
     pub(crate) metadata: BufferMetadata,
+    pub(crate) contents_dirty: bool,
     alloc: BufferStorage,
     pub(crate) index: u32,
 }
@@ -465,6 +477,7 @@ impl BufferData {
             context: weak_context,
             index: context.buffers_counter,
             metadata,
+            contents_dirty: false,
             alloc: BufferStorage::Normal(vec![BufferAllocation::empty()]),
         }
     }
@@ -490,6 +503,7 @@ impl BufferData {
             context: weak_context,
             index: context.buffers_counter,
             metadata,
+            contents_dirty: false,
             alloc: BufferStorage::FromCallback(OnDemandAllocation {
                 mip_levels: 1,
                 alloc: BufferAllocation::empty(),
@@ -595,7 +609,9 @@ impl BufferData {
                 let alloc = alloc
                     .get_mut(level as usize)
                     .ok_or(RTresult::RT_ERROR_INVALID_VALUE)?;
-                alloc.unmap()
+                alloc.unmap()?;
+                self.contents_dirty = true;
+                Ok(())
             }
             BufferStorage::FromCallback(_) => Err(RTresult::RT_ERROR_UNKNOWN),
         }
@@ -634,6 +650,23 @@ impl BufferData {
 
     pub(crate) fn pointer_mip0(&self) -> hipDeviceptr_t {
         self.alloc0().pointer
+    }
+
+    pub(crate) fn texture_levels(
+        &self,
+        normalized: bool,
+    ) -> Result<Vec<(hipDeviceptr_t, BufferMetadata)>, RTresult> {
+        Ok(match &self.alloc {
+            BufferStorage::Normal(alloc) => alloc
+                .iter()
+                .zip(self.metadata.generate_mips())
+                .map(|(level, metadata)| (level.pointer, metadata))
+                .collect(),
+            BufferStorage::FromCallback(alloc) if normalized && alloc.mip_levels > 1 => {
+                return Err(RTresult::RT_ERROR_NOT_SUPPORTED)
+            }
+            BufferStorage::FromCallback(alloc) => vec![(alloc.alloc.pointer, self.metadata)],
+        })
     }
 }
 
@@ -882,7 +915,7 @@ pub(crate) unsafe fn set_mip_level_count(buffer: Buffer, levels: u32) -> Result<
     let metadata = buffer.metadata;
     let alloc = match &mut buffer.alloc {
         BufferStorage::Normal(alloc) => alloc,
-        // TODO: implement MIP levels when mipmapped textures work in HIP
+        // TODO: implement mip levels for callback-backed buffers
         BufferStorage::FromCallback(alloc) => {
             alloc.mip_levels = levels as u32;
             return Ok(());
@@ -906,18 +939,77 @@ pub(crate) unsafe fn get_miplevel_size2d(
     width: *mut u64,
     height: *mut u64,
 ) -> Result<(), RTresult> {
-    if level != 0 {
-        return Err(RTresult::RT_ERROR_NOT_SUPPORTED);
-    }
-    get_size2d(buffer, width, height)
+    null_check(width)?;
+    null_check(height)?;
+    let buffer = null_unwrap(buffer)?;
+    let buffer = buffer.borrow()?;
+    let metadata = buffer.metadata.mip_level(level);
+    *width = metadata.width;
+    *height = metadata.height;
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{BufferAllocation, BufferData, BufferMetadata, BufferStorage};
     use crate::optix_test;
     use crate::test_common::OptixFns;
+    use crate::OptixCell;
     use optix_types::*;
-    use std::{mem, ptr};
+    use std::{mem, ptr, rc::Weak};
+
+    #[test]
+    fn mip_level_size_2d() {
+        let buffer = OptixCell::new(BufferData {
+            context: Weak::new(),
+            metadata: BufferMetadata {
+                format: RTformatSafe::RT_FORMAT_FLOAT,
+                element_size: 4,
+                width: 9,
+                height: 3,
+            },
+            contents_dirty: false,
+            alloc: BufferStorage::Normal(vec![BufferAllocation::empty()]),
+            index: 0,
+        });
+        for (level, expected) in [
+            (0, (9, 3)),
+            (1, (4, 1)),
+            (2, (2, 1)),
+            (u32::MAX, (1, 1)),
+        ] {
+            let (mut width, mut height) = (0, 0);
+            unsafe {
+                super::get_miplevel_size2d(&buffer, level, &mut width, &mut height).unwrap();
+            }
+            assert_eq!((width, height), expected);
+        }
+        assert_eq!(
+            unsafe { super::get_miplevel_size2d(&buffer, 1, ptr::null_mut(), &mut 0) },
+            Err(RTresult::RT_ERROR_INVALID_VALUE)
+        );
+    }
+
+    #[test]
+    fn unmap_marks_contents_dirty_only_after_success() {
+        let mut buffer = BufferData {
+            context: Weak::new(),
+            metadata: BufferMetadata {
+                format: RTformatSafe::RT_FORMAT_BYTE,
+                element_size: 1,
+                width: 0,
+                height: 0,
+            },
+            contents_dirty: false,
+            alloc: BufferStorage::Normal(vec![BufferAllocation::empty()]),
+            index: 0,
+        };
+        assert!(buffer.unmap_ex(0).is_err());
+        assert!(!buffer.contents_dirty);
+        buffer.map_ex(0).unwrap();
+        buffer.unmap_ex(0).unwrap();
+        assert!(buffer.contents_dirty);
+    }
 
     optix_test!(new_buffer);
 

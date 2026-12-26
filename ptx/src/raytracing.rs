@@ -3721,7 +3721,8 @@ fn demangle(input: &str) -> Option<String> {
     symbol.demangle(&DemangleOptions::new()).ok()
 }
 
-pub(crate) fn bitcode() -> &'static [u8] {
+/// Returns the device bitcode linked into translated ray-tracing programs.
+pub fn bitcode() -> &'static [u8] {
     ZLUDA_RT_PTX_IMPL_AMD
 }
 

@@ -408,7 +408,7 @@ extern "C"
         float y,
         float z,
         float w __attribute__((unused)),
-        float level __attribute__((unused)), // TODO: respect lod argument when HIP fixes mipmapped arrays
+        float level,
         uint64_t isResident,
         /* vvv INJECTED vvv */
         uint8_t SHARED_SPACE* global_state
@@ -419,13 +419,13 @@ extern "C"
         switch (dim)
         {
         case 1:
-            result = tex1D<float4>(tex_object, x);
+            result = tex1DLod<float4>(tex_object, x, level);
             break;
         case 2:
-            result = tex2D<float4>(tex_object, x, y);
+            result = tex2DLod<float4>(tex_object, x, y, level);
             break;
         case 3:
-            result = tex3D<float4>(tex_object, x, y, z);
+            result = tex3DLod<float4>(tex_object, x, y, z, level);
             break;
         default:
             __builtin_unreachable();

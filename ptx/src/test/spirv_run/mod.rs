@@ -4,7 +4,7 @@ use crate::translate;
 use ::comgr::Comgr;
 use half::f16;
 use hip_common::CompilationMode;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use paste::paste;
 use std::error;
 use std::ffi::{CStr, CString};
@@ -562,18 +562,6 @@ fn test_cuda_assert<
     Ok(())
 }
 
-macro_rules! hip_call {
-    ($expr:expr) => {
-        #[allow(unused_unsafe)]
-        {
-            let err = unsafe { $expr };
-            if err != hip_runtime_sys::hipError_t::hipSuccess {
-                return Result::Err(err);
-            }
-        }
-    };
-}
-
 unsafe fn run_cuda<Input: From<u8> + Copy + Debug, Output: From<u8> + Copy + Debug + Default>(
     name: &CStr,
     ptx_module: &str,
@@ -648,7 +636,18 @@ fn run_hip<Input: From<u8> + Copy + Debug, Output: From<u8> + Copy + Debug + Def
     output: &mut [Output],
     block_size: [u32; 3],
 ) -> Result<Vec<Output>, hipError_t> {
-    use hip_runtime_sys::*;
+    macro_rules! hip_call {
+        ($expr:expr) => {
+            #[allow(unused_unsafe)]
+            {
+                let err = unsafe { $expr };
+                if err != hip_runtime::hipError_t::hipSuccess {
+                    return Result::Err(err);
+                }
+            }
+        };
+    }
+
     let mut result = vec![0u8.into(); output.len()];
     let comgr = get_comgr();
     let isa = unsafe { hip_common::comgr_isa(0)? };

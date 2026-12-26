@@ -601,7 +601,11 @@ unsafe fn create_buffer_u32_with_values<Optix: OptixFns>(
     values: &[u32],
 ) -> RTbuffer {
     let mut output_buffer = ptr::null_mut();
-    o.rtBufferCreate(ctx, RTbuffertype::RT_BUFFER_INPUT_OUTPUT.0, &mut output_buffer);
+    o.rtBufferCreate(
+        ctx,
+        RTbuffertype::RT_BUFFER_INPUT_OUTPUT.0,
+        &mut output_buffer,
+    );
     o.rtBufferSetSize1D(output_buffer, values.len() as u64);
     o.rtBufferSetFormat(output_buffer, RTformat::RT_FORMAT_USER);
     o.rtBufferSetElementSize(output_buffer, 4);
@@ -715,11 +719,18 @@ unsafe fn texture_sampler<Optix: OptixFns>(mut o: Optix) {
     o.rtTextureSamplerGetId(image2, &mut image2_id);
     context_set_u32(&mut o, ctx, b"image2\0", image2_id as u32);
     launch_2d(&mut o, ctx, 0, 1, 1);
+    let mut image1_buffer = ptr::null_mut();
+    o.rtTextureSamplerGetBuffer(image1, 0, 0, &mut image1_buffer);
+    let mut image1_data = ptr::null_mut();
+    o.rtBufferMap(image1_buffer, &mut image1_data);
+    *image1_data.cast::<(f32, f32, f32, f32)>() = (8.0, 8.25, 8.5, 8.75);
+    o.rtBufferUnmap(image1_buffer);
+    launch_2d(&mut o, ctx, 0, 1, 1);
     assert_buffer_eq::<(f32, f32, f32, f32), _>(
         &o,
         output_buffer,
         &[
-            (0.0, 0.25, 0.5, 0.75),
+            (8.0, 8.25, 8.5, 8.75),
             (1.0, 1.25, 1.5, 1.75),
             (2.0, 2.25, 2.5, 2.75),
             (3.0, 3.25, 3.5, 3.75),
@@ -1556,7 +1567,7 @@ unsafe fn exception_subfunc<Optix: OptixFns>(mut o: Optix) {
 
 const BUFFER_MIPMAP_PTX: &'static str = concat!(include_str!("buffer_mipmap.ptx"), "\0");
 
-// Broken for now because HIP does not support image arrays
+// Integer LOD sampling and mipmaps with array-index coordinates are not implemented yet.
 optix_test!(buffer_mipmap);
 
 unsafe fn buffer_mipmap<Optix: OptixFns>(mut o: Optix) {
@@ -1629,6 +1640,8 @@ unsafe fn buffer_mipmap<Optix: OptixFns>(mut o: Optix) {
     assert_buffer_eq(&o, output_buffer, &[1, 2, 100, 101]);
 }
 
+// TODO: Upgrade HIPRT and OptiX, then test floating-point mipmap sampling.
+
 const OOB_PTX: &'static str = concat!(include_str!("oob.ptx"), "\0");
 
 optix_test!(oob);
@@ -1641,8 +1654,9 @@ unsafe fn oob<Optix: OptixFns>(mut o: Optix) {
     let start = create_program(&mut o, ctx, OOB_PTX, "start\0");
     o.rtContextSetRayGenerationProgram(ctx, 0, start);
     create_buffer_u32_with_values(&mut o, ctx, "index_", &[4, 2]);
-    create_buffer_u32_with_values(&mut o, ctx, "input", &[10,11,12,13]);
-    let output = create_buffer_u32_with_values(&mut o, ctx, "output", &[u32::MAX, u32::MAX, u32::MAX]);
+    create_buffer_u32_with_values(&mut o, ctx, "input", &[10, 11, 12, 13]);
+    let output =
+        create_buffer_u32_with_values(&mut o, ctx, "output", &[u32::MAX, u32::MAX, u32::MAX]);
     launch_2d(&mut o, ctx, 0, 1, 1);
     assert_buffer_eq(&o, output, &[0, 12, 0]);
 }

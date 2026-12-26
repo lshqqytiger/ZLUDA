@@ -83,6 +83,13 @@ pub(crate) struct KernelCache(KernelRepository);
 impl KernelCache {
     pub(crate) const OPTIX6_CACHE_FILE: &'static str = "zluda_optix6.db";
 
+    fn program_hash(ptx: &str) -> String {
+        let mut hasher = Sha512::new();
+        hasher.update(ptx);
+        hasher.update(ptx::raytracing::bitcode());
+        HEXLOWER.encode(&hasher.finalize())
+    }
+
     pub(crate) fn new(cache_dir: &Path) -> Option<Self> {
         let mut file = cache_dir.to_path_buf();
         file.push(Self::OPTIX6_CACHE_FILE);
@@ -101,10 +108,7 @@ impl KernelCache {
     ) {
         let now = unwrap_or_return!(SystemTime::now().duration_since(time::UNIX_EPOCH)).as_millis()
             as i64;
-        let mut hasher = Sha512::new();
-        hasher.update(ptx);
-        let hash = hasher.finalize();
-        let hash = HEXLOWER.encode(&hash[..]);
+        let hash = Self::program_hash(ptx);
         let git_hash = env!("VERGEN_GIT_SHA");
         let attributes = unwrap_or_return!(Self::serialize_input_attributes(
             &input_attributes.variables
@@ -138,10 +142,7 @@ impl KernelCache {
             .duration_since(time::UNIX_EPOCH)
             .ok()?
             .as_millis() as i64;
-        let mut hasher = Sha512::new();
-        hasher.update(ptx);
-        let hash = hasher.finalize();
-        let hash = HEXLOWER.encode(&hash[..]);
+        let hash = Self::program_hash(ptx);
         let git_hash = env!("VERGEN_GIT_SHA");
         let attributes = Self::serialize_input_attributes(&input_attributes.variables).ok()?;
         let binary = self
@@ -236,8 +237,21 @@ pub(crate) mod serialize {
 
 #[cfg(test)]
 mod tests {
-    use super::KernelRepository;
+    use super::{KernelCache, KernelRepository};
+    use data_encoding::HEXLOWER;
+    use sha2::{Digest, Sha512};
     use std::ffi::CString;
+
+    #[test]
+    fn program_hash_invalidates_ptx_only_cache_entries() {
+        let ptx = "test program";
+        let old_hash = HEXLOWER.encode(&Sha512::digest(ptx));
+        assert_ne!(KernelCache::program_hash(ptx), old_hash);
+        assert_ne!(
+            KernelCache::program_hash(ptx),
+            KernelCache::program_hash("other program")
+        );
+    }
 
     #[test]
     fn kernel_insert_select() {

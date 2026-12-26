@@ -11,12 +11,12 @@ crate-type = ["cdylib"]
 [dependencies]
 comgr = { path = "../comgr" }
 hip_common = { path = "../hip_common" }
-hip_runtime-sys = { path = "../hip_runtime-sys" }
+hip_runtime = { path = "../hip_runtime" }
 hiprt-sys = { path = "../hiprt-sys" }
 optix_base = { path = "../optix_base" }
 optix_types = { path = "../optix_types" }
 ptx = { path = "../ptx" }
-rustc-hash = "1.1"
+rustc-hash = "2.1.5"
 paste = "1.0"
 winapi = { version = "0.3", features = ["libloaderapi", "std"] }
 libloading = "0.8"
