@@ -91,7 +91,7 @@ impl From<nvmlReturn_t> for Result<(), nvmlReturn_t> {
 pub(crate) unsafe fn system_get_cuda_driver_version(
     cuda_driver_version: *mut ::std::os::raw::c_int,
 ) -> Result<(), nvmlReturn_t> {
-    *cuda_driver_version = 11000;
+    *cuda_driver_version = 13020;
     Ok(())
 }
 
@@ -137,7 +137,9 @@ pub(crate) unsafe fn device_get_nvlink_state(
     return nvmlReturn_t::NVML_ERROR_NOT_SUPPORTED;
 }
 
-pub(crate)  unsafe fn parse_pci_address(address: *const i8) -> Result<(i32, i32, i32), nvmlReturn_t> {
+pub(crate) unsafe fn parse_pci_address(
+    address: *const i8,
+) -> Result<(i32, i32, i32), nvmlReturn_t> {
     let address = CStr::from_ptr(address);
     let address = address
         .to_str()

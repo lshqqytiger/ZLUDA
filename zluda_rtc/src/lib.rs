@@ -158,7 +158,7 @@ fn unsupported() -> nvrtcResult {
     nvrtcResult::NVRTC_ERROR_INTERNAL_ERROR
 }
 
-const NVRTC_VERSION_MAJOR: i32 = 12;
+const NVRTC_VERSION_MAJOR: i32 = 13;
 const NVRTC_VERSION_MINOR: i32 = 2;
 
 fn get_error_string(result: nvrtcResult) -> *const c_char {

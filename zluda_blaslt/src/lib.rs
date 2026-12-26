@@ -104,7 +104,7 @@ fn to_cuda(result: hipblasStatus_t) -> cublasStatus_t {
 }
 
 fn get_version() -> usize {
-    111103
+    120804
 }
 
 unsafe fn matmul(
