@@ -31,7 +31,7 @@ impl Drop for BufferAllocation {
     #[allow(unused_must_use)]
     fn drop(&mut self) {
         if self.pointer.0 != ptr::null_mut() {
-            unsafe { hipFree(self.pointer.0) };
+            hipFree(self.pointer.0);
         }
     }
 }

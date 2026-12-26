@@ -215,7 +215,7 @@ impl ProgramData {
         &'a self,
         context: &'a ContextData,
         name: &CStr,
-    ) -> Option<&Rc<OptixCell<VariableData>>> {
+    ) -> Option<&'a Rc<OptixCell<VariableData>>> {
         self.variables
             .get(name)
             .or_else(|| context.variables.get(name))
@@ -227,7 +227,7 @@ impl ProgramData {
         material: &'a MaterialData,
         context: &'a ContextData,
         name: &CStr,
-    ) -> Option<&Rc<OptixCell<VariableData>>> {
+    ) -> Option<&'a Rc<OptixCell<VariableData>>> {
         self.variables
             .get(name)
             .or_else(|| geometry_instance.variables.get(name))
@@ -241,7 +241,7 @@ impl ProgramData {
         geometry_instance: &'a GeometryInstanceData,
         context: &'a ContextData,
         name: &CStr,
-    ) -> Option<&Rc<OptixCell<VariableData>>> {
+    ) -> Option<&'a Rc<OptixCell<VariableData>>> {
         self.variables
             .get(name)
             .or_else(|| geometry_triangles.variables.get(name))
@@ -255,7 +255,7 @@ impl ProgramData {
         geometry: &'a GeometryData,
         context: &'a ContextData,
         name: &CStr,
-    ) -> Option<&Rc<OptixCell<VariableData>>> {
+    ) -> Option<&'a Rc<OptixCell<VariableData>>> {
         self.variables
             .get(name)
             .or_else(|| geometry_instance.variables.get(name))

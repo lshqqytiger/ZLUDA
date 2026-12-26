@@ -389,42 +389,6 @@ pub(crate) trait VisitCallChain {
     ) -> Result<(), RTresult>;
 }
 
-trait VisitLayout {
-    fn len(&self, ray_type_count: u32) -> usize;
-    fn visit_layout(
-        &self,
-        ray_type_count: u32,
-        visitor: impl FnMut(Vec<Option<Layout>>) -> Result<(), RTresult>,
-    ) -> Result<(), RTresult>;
-}
-
-impl VisitLayout for GeometryInstanceData {
-    fn len(&self, ray_type_count: u32) -> usize {
-        self.materials.len() * ray_type_count as usize
-    }
-
-    fn visit_layout(
-        &self,
-        ray_type_count: u32,
-        mut visitor: impl FnMut(Vec<Option<Layout>>) -> Result<(), RTresult>,
-    ) -> Result<(), RTresult> {
-        for material in self.materials.iter() {
-            for ray in 0..ray_type_count {
-                let material = material.as_ref().ok_or(RTresult::RT_ERROR_UNKNOWN)?;
-                let material = material.borrow()?;
-                let maybe_any_hit_program = material.any_hit_programs.get(&ray);
-                visitor(vec![maybe_any_hit_program
-                    .map(|any_hit_program| {
-                        let any_hit_program = any_hit_program.borrow()?;
-                        any_hit_program.get_program_block_layout()
-                    })
-                    .transpose()?])?
-            }
-        }
-        Ok(())
-    }
-}
-
 pub(crate) struct IntersectVisitCallChain<'a> {
     pub(crate) context: &'a ContextData,
     pub(crate) geometry_instance: &'a GeometryInstanceData,
@@ -734,61 +698,6 @@ impl<'a> VisitCallChain for HitProgramsVisitCallChain<'a> {
     }
 }
 
-pub(crate) struct VisitHitPrograms<'a> {
-    pub(crate) closest_hit: bool,
-    pub(crate) ray: u32,
-    pub(crate) children: &'a [Option<Rc<OptixCell<GeometryInstanceData>>>],
-}
-
-impl<'a> VisitLayout for VisitHitPrograms<'a> {
-    fn len(&self, _: u32) -> usize {
-        self.children.len()
-    }
-
-    fn visit_layout(
-        &self,
-        _: u32,
-        mut visitor: impl FnMut(Vec<Option<Layout>>) -> Result<(), RTresult>,
-    ) -> Result<(), RTresult> {
-        for maybe_instance in self.children.iter() {
-            let instance = maybe_instance
-                .as_ref()
-                .ok_or(RTresult::RT_ERROR_INVALID_CONTEXT)?;
-            let instance = instance.borrow()?;
-            let ignore_any_hit = matches!(instance.child, GeometryInstanceChild::Geometry(..));
-            if ignore_any_hit && !self.closest_hit {
-                visitor(vec![])?;
-                continue;
-            }
-            visitor(
-                instance
-                    .materials
-                    .iter()
-                    .map(|material| {
-                        let material = material
-                            .as_ref()
-                            .ok_or(RTresult::RT_ERROR_INVALID_CONTEXT)?;
-                        let material = material.borrow()?;
-                        let hit_programs = if self.closest_hit {
-                            &material.closest_hit_programs
-                        } else {
-                            &material.any_hit_programs
-                        };
-                        hit_programs
-                            .get(&self.ray)
-                            .map(|prog| {
-                                let prog = prog.borrow()?;
-                                prog.get_program_block_layout()
-                            })
-                            .transpose()
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
-            )?;
-        }
-        Ok(())
-    }
-}
-
 pub(crate) struct CallChainLayout {
     pub(crate) layout: Layout,
     pub(crate) outer_offsets: Vec<u32>,
@@ -812,11 +721,6 @@ impl CallChainLayout {
                 }),
         )
     }
-}
-
-trait CallChainCopier {
-    fn copy_offsets(offset: u32, offsets: &[u32]);
-    fn copy_variable(offset: u32, offsets: &[u32]);
 }
 
 fn layout_extend_by_offset_array(layout: Layout, programs_len: usize) -> Result<Layout, RTresult> {

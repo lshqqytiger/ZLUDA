@@ -5,7 +5,6 @@ use sha2::Sha256;
 use std::convert::TryInto;
 use std::io::Write;
 use std::mem;
-use std::u8;
 use typenum::{U16, U2, U32};
 
 const OPTIX_KEY: &'static [u8] =

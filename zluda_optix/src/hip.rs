@@ -72,7 +72,7 @@ impl Module {
 impl Drop for Module {
     #[allow(unused_must_use)]
     fn drop(&mut self) {
-        unsafe { hipModuleUnload(self.0) };
+        hipModuleUnload(self.0);
     }
 }
 

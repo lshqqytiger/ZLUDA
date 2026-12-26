@@ -370,10 +370,10 @@ unsafe fn force_transmute<From: SustValue, To: SustValue>(f: From) -> To {
             return mem::transmute_copy(&f16::from_f64(*value as f64 / i8::MAX as f64));
         }
         if let Some(value) = <dyn Any>::downcast_ref::<u32>(&f) {
-            return mem::transmute_copy(&f16::from_f32(mem::transmute::<_, f32>(*value)));
+            return mem::transmute_copy(&f16::from_f32(f32::from_bits(*value)));
         }
         if let Some(value) = <dyn Any>::downcast_ref::<i32>(&f) {
-            return mem::transmute_copy(&f16::from_f32(mem::transmute::<_, f32>(*value)));
+            return mem::transmute_copy(&f16::from_f32(f32::from_bits(value.cast_unsigned())));
         }
         if let Some(value) = <dyn Any>::downcast_ref::<u16>(&f) {
             return mem::transmute_copy(&f16::from_f64(*value as f64 / u16::MAX as f64));

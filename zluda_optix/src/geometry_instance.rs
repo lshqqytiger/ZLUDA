@@ -68,7 +68,7 @@ impl GeometryInstanceData {
                 custom_func_set_counter,
                 geometry,
                 transform_block,
-                global_state
+                global_state,
             ),
             GeometryInstanceChild::GeometryTriangles(ref triangles) => {
                 self.prepare_triangles(allocator, build_flags, triangles)
@@ -85,7 +85,7 @@ impl GeometryInstanceData {
         custom_func_set_counter: u32,
         geometry: &Rc<OptixCell<GeometryData>>,
         transform_block: hipDeviceptr_t,
-        global_state: &mut repr_gpu::GlobalState
+        global_state: &mut repr_gpu::GlobalState,
     ) -> Result<DeviceGeometryInstance, RTresult> {
         let geometry = geometry.borrow()?;
         let program_intersection = geometry
@@ -129,7 +129,7 @@ impl GeometryInstanceData {
         let mut bounding_boxes_device = allocator
             .allocate(mem::size_of::<f32>() * 8 * bounding_box_primitive_count as usize)?;
         let mut params = [
-            global_state as *mut repr_gpu::GlobalState as *mut c_void, 
+            global_state as *mut repr_gpu::GlobalState as *mut c_void,
             &mut bounding_box_fn as *mut _ as *mut c_void,
             &mut bounding_box_primitive_count as *mut _ as _,
             &mut bounding_boxes_device.0 as *mut _ as _,
@@ -281,13 +281,6 @@ pub(crate) enum GeometryInstanceChild {
     None,
     Geometry(Rc<OptixCell<GeometryData>>),
     GeometryTriangles(Rc<OptixCell<GeometryTrianglesData>>),
-}
-
-#[repr(C)]
-#[derive(Clone)]
-pub(crate) struct DeviceProgram {
-    pub(crate) function: hipDeviceptr_t,
-    pub(crate) variable_block: hipDeviceptr_t,
 }
 
 pub(crate) unsafe fn create(

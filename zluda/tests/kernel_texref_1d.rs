@@ -89,7 +89,7 @@ unsafe fn kernel_texref_1d<T: CudaDriverFns>(cuda: T) {
     );
     let mut result = vec![0f32; 4usize];
     for i in 0..result.len() {
-        result[i] = mem::transmute(u32::MAX);
+        result[i] = f32::from_bits(u32::MAX);
     }
     assert_eq!(
         cuda.cuMemcpyDtoH_v2(
