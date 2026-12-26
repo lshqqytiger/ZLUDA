@@ -143,6 +143,7 @@ cuda_function_declarations!(
         cuStreamBeginCapture_v2,
         cuStreamEndCapture,
         cuStreamGetCaptureInfo,
+        cuStreamGetCaptureInfo_v2,
         cuStreamGetCtx,
         cuStreamGetCtx_ptsz,
         cuStreamGetFlags,
@@ -1090,6 +1091,24 @@ mod definitions {
         id_out: *mut cuuint64_t,
     ) -> Result<(), CUresult> {
         stream::get_capture_info(stream, captureStatus_out, id_out)
+    }
+
+    pub(crate) unsafe fn cuStreamGetCaptureInfo_v2(
+        stream: *mut stream::Stream,
+        captureStatus_out: *mut hipStreamCaptureStatus,
+        id_out: *mut cuuint64_t,
+        graph_out: *mut hipGraph_t,
+        dependencies_out: *mut *const hipGraphNode_t,
+        numDependencies_out: *mut usize,
+    ) -> Result<(), CUresult> {
+        stream::get_capture_info_v2(
+            stream,
+            captureStatus_out,
+            id_out,
+            graph_out,
+            dependencies_out,
+            numDependencies_out,
+        )
     }
 
     pub(crate) unsafe fn cuStreamGetCtx(

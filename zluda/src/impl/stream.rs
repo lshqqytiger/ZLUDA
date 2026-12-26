@@ -201,6 +201,19 @@ pub(crate) unsafe fn get_capture_info(
     Ok(())
 }
 
+pub(crate) unsafe fn get_capture_info_v2(
+    stream: *mut Stream,
+    capture_status_out: *mut hipStreamCaptureStatus,
+    id_out: *mut u64,
+    graph_out: *mut hipGraph_t,
+    dependencies_out: *mut *const hipGraphNode_t,
+    num_dependencies_out: *mut usize,
+) -> Result<(), CUresult> {
+    let hip_stream = as_hip_stream(stream)?;
+    hip_call_cuda! { hipStreamGetCaptureInfo_v2(hip_stream, capture_status_out, id_out, graph_out, dependencies_out, num_dependencies_out) };
+    Ok(())
+}
+
 pub(crate) unsafe fn get_flags(stream: *mut Stream, flags: *mut u32) -> Result<(), CUresult> {
     let hip_stream = as_hip_stream(stream)?;
     hip_call_cuda! { hipStreamGetFlags(hip_stream, flags) };
