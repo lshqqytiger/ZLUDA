@@ -3,8 +3,7 @@ extern crate proc_macro;
 use proc_macro::TokenStream;
 use proc_macro2::Span;
 use quote::{format_ident, quote, ToTokens};
-use rustc_hash::{FxHashMap, FxHashSet};
-use std::collections::hash_map;
+use rustc_hash::FxHashSet;
 use std::iter;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
@@ -13,7 +12,8 @@ use syn::visit_mut::VisitMut;
 use syn::{
     bracketed, parse_macro_input, Abi, Fields, File, FnArg, ForeignItem, ForeignItemFn, Ident,
     Item, ItemEnum, ItemForeignMod, ItemStruct, ItemUnion, LitStr, PatType, Path, PathArguments,
-    PathSegment, ReturnType, Signature, Token, Type, TypeArray, TypePath, TypePtr,
+    PathSegment, PointerMutability, ReturnType, Signature, Token, Type, TypeArray, TypePath,
+    TypePtr,
 };
 
 const CUDA_RS: &'static str = include_str! {"cuda.rs"};
@@ -50,6 +50,7 @@ pub fn cuda_type_declarations(_: TokenStream) -> TokenStream {
                         Fields::Named(ref mut fields) => match fields.named[0].ty {
                             Type::Array(TypeArray { ref mut elem, .. }) => {
                                 *elem = Box::new(Type::Path(TypePath {
+                                    attrs: Vec::new(),
                                     qself: None,
                                     path: segments_to_path(&["std", "os", "raw", "c_uchar"]),
                                 }))
@@ -101,10 +102,11 @@ fn segments_to_path(path: &[&'static str]) -> Path {
 
 fn absolute_path_to_mut_ptr(path: &[&'static str]) -> Type {
     Type::Ptr(TypePtr {
+        attrs: Vec::new(),
         star_token: Token![*](Span::call_site()),
-        const_token: None,
-        mutability: Some(Token![mut](Span::call_site())),
+        mutability: PointerMutability::Mut(Token![mut](Span::call_site())),
         elem: Box::new(Type::Path(TypePath {
+            attrs: Vec::new(),
             qself: None,
             path: segments_to_path(path),
         })),
@@ -294,7 +296,7 @@ impl Parse for FnDeclInput {
         input.parse::<Token![,]>()?;
         let override_fns_content;
         bracketed!(override_fns_content in input);
-        let override_fns = override_fns_content.parse_terminated(Ident::parse)?;
+        let override_fns = override_fns_content.parse_terminated(Ident::parse, Token![,])?;
         Ok(Self {
             type_path,
             normal_macro,
@@ -382,72 +384,64 @@ fn cuda_derive_display_trait_for_item(
             ForeignItem::Static(_) => None,
             _ => unreachable!(),
         },
-        Item::Impl(mut item_impl) => {
+        Item::Impl(item_impl) => {
             let enum_ = match *(item_impl.self_ty) {
-                Type::Path(mut path) => path.path.segments.pop().unwrap().into_value().ident,
+                Type::Path(mut path) => path.path.segments.pop().unwrap().ident,
                 _ => unreachable!(),
             };
-            let variant_ = match item_impl.items.pop().unwrap() {
+            let enum_iter = iter::repeat(&enum_);
+            let items_iter = item_impl.items.into_iter().map(|x| match x {
                 syn::ImplItem::Const(item_const) => item_const.ident,
                 _ => unreachable!(),
-            };
-            state.record_enum_variant(enum_, variant_);
-            None
+            });
+            Some(quote! {
+                impl #trait_ for #path_prefix :: #enum_ {
+                    fn write(&self, _fn_name: &'static str, _index: usize, writer: &mut (impl std::io::Write + ?Sized)) -> std::io::Result<()> {
+                        match self {
+                            #(& #path_prefix_iter :: #enum_iter :: #items_iter => writer.write_all(stringify!(#items_iter).as_bytes()),)*
+                            _ => write!(writer, "{}", self.0)
+                        }
+                    }
+                }
+            })
         }
         Item::Struct(item_struct) => {
-            let item_struct_name = item_struct.ident.to_string();
             if state.ignore_types.contains(&item_struct.ident) {
                 return None;
             }
-            if item_struct_name.ends_with("_enum") {
-                let enum_ = &item_struct.ident;
-                let enum_iter = iter::repeat(&item_struct.ident);
-                let variants = state.enums.get(&item_struct.ident).unwrap().iter();
-                Some(quote! {
-                    impl #trait_ for #path_prefix :: #enum_ {
-                        fn write(&self, _fn_name: &'static str, _index: usize, writer: &mut (impl std::io::Write + ?Sized)) -> std::io::Result<()> {
-                            match self {
-                                #(& #path_prefix_iter :: #enum_iter :: #variants => writer.write_all(stringify!(#variants).as_bytes()),)*
-                                _ => write!(writer, "{}", self.0)
-                            }
+            let struct_ = &item_struct.ident;
+            let (first_field, rest_of_fields) = match item_struct.fields {
+                Fields::Named(fields) => {
+                    let mut all_idents = fields.named.into_iter().filter_map(|f| {
+                        let f_ident = f.ident.unwrap();
+                        let name = f_ident.to_string();
+                        if name.starts_with("reserved") || name == "_unused" {
+                            None
+                        } else {
+                            Some(f_ident)
                         }
+                    });
+                    let first = match all_idents.next() {
+                        Some(f) => f,
+                        None => return None,
+                    };
+                    (first, all_idents)
+                }
+                _ => return None,
+            };
+            Some(quote! {
+                impl #trait_ for #path_prefix :: #struct_ {
+                    fn write(&self, _fn_name: &'static str, _index: usize, writer: &mut (impl std::io::Write + ?Sized)) -> std::io::Result<()> {
+                        writer.write_all(concat!("{ ", stringify!(#first_field), ": ").as_bytes())?;
+                        #trait_::write(&self.#first_field, "", 0, writer)?;
+                        #(
+                            writer.write_all(concat!(", ", stringify!(#rest_of_fields), ": ").as_bytes())?;
+                            #trait_iter::write(&self.#rest_of_fields, "", 0, writer)?;
+                        )*
+                        writer.write_all(b" }")
                     }
-                })
-            } else {
-                let struct_ = &item_struct.ident;
-                let (first_field, rest_of_fields) = match item_struct.fields {
-                    Fields::Named(fields) => {
-                        let mut all_idents = fields.named.into_iter().filter_map(|f| {
-                            let f_ident = f.ident.unwrap();
-                            let name = f_ident.to_string();
-                            if name.starts_with("reserved") || name == "_unused" {
-                                None
-                            } else {
-                                Some(f_ident)
-                            }
-                        });
-                        let first = match all_idents.next() {
-                            Some(f) => f,
-                            None => return None,
-                        };
-                        (first, all_idents)
-                    }
-                    _ => return None,
-                };
-                Some(quote! {
-                    impl #trait_ for #path_prefix :: #struct_ {
-                        fn write(&self, _fn_name: &'static str, _index: usize, writer: &mut (impl std::io::Write + ?Sized)) -> std::io::Result<()> {
-                            writer.write_all(concat!("{ ", stringify!(#first_field), ": ").as_bytes())?;
-                            #trait_::write(&self.#first_field, "", 0, writer)?;
-                            #(
-                                writer.write_all(concat!(", ", stringify!(#rest_of_fields), ": ").as_bytes())?;
-                                #trait_iter::write(&self.#rest_of_fields, "", 0, writer)?;
-                            )*
-                            writer.write_all(b" }")
-                        }
-                    }
-                })
-            }
+                }
+            })
         }
         Item::Type(item_type) => {
             if state.ignore_types.contains(&item_type.ident) {
@@ -470,7 +464,7 @@ fn cuda_derive_display_trait_for_item(
                         if option_seg.ident == "Option" {
                             match &option_seg.arguments {
                                 PathArguments::AngleBracketed(generic) => match generic.args[0] {
-                                    syn::GenericArgument::Type(Type::BareFn(_)) => {
+                                    syn::GenericArgument::Type(Type::FnPtr(_)) => {
                                         let type_ = &item_type.ident;
                                         return Some(quote! {
                                             impl #trait_ for #path_prefix :: #type_ {
@@ -502,7 +496,6 @@ struct DeriveDisplayState {
     trait_: Path,
     ignore_types: FxHashSet<Ident>,
     ignore_fns: FxHashSet<Ident>,
-    enums: FxHashMap<Ident, Vec<Ident>>,
 }
 
 impl DeriveDisplayState {
@@ -512,18 +505,6 @@ impl DeriveDisplayState {
             trait_: input.trait_,
             ignore_types: input.ignore_types.into_iter().collect(),
             ignore_fns: input.ignore_fns.into_iter().collect(),
-            enums: Default::default(),
-        }
-    }
-
-    fn record_enum_variant(&mut self, enum_: Ident, variant: Ident) {
-        match self.enums.entry(enum_) {
-            hash_map::Entry::Occupied(mut entry) => {
-                entry.get_mut().push(variant);
-            }
-            hash_map::Entry::Vacant(entry) => {
-                entry.insert(vec![variant]);
-            }
         }
     }
 }
@@ -543,11 +524,11 @@ impl Parse for DeriveDisplayInput {
         input.parse::<Token![,]>()?;
         let ignore_types_buffer;
         bracketed!(ignore_types_buffer in input);
-        let ignore_types = ignore_types_buffer.parse_terminated(Ident::parse)?;
+        let ignore_types = ignore_types_buffer.parse_terminated(Ident::parse, Token![,])?;
         input.parse::<Token![,]>()?;
         let ignore_fns_buffer;
         bracketed!(ignore_fns_buffer in input);
-        let ignore_fns = ignore_fns_buffer.parse_terminated(Ident::parse)?;
+        let ignore_fns = ignore_fns_buffer.parse_terminated(Ident::parse, Token![,])?;
         Ok(Self {
             type_path,
             trait_,

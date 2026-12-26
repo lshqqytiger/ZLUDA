@@ -8,7 +8,7 @@ edition = "2018"
 proc-macro = true
 
 [dependencies]
-quote = "1.0"
-syn = { version = "1.0.93", features = ["full", "visit", "visit-mut"] }
+quote = "1"
+syn = { version = "3", features = ["full", "visit", "visit-mut", "extra-traits"] }
 proc-macro2 = "1.0"
 rustc-hash = "1.1"
