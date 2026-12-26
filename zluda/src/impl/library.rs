@@ -6,7 +6,7 @@
 use super::{
     context, fold_cuda_errors,
     module::{self, ModuleData},
-    LiveCheck, ZludaObject, GLOBAL_STATE,
+    LiveCheck, ZludaObject, GLOBAL_STATE, LOGGER,
 };
 use cuda_types::{CUjit_option, CUlibraryOption, CUresult};
 
@@ -59,8 +59,15 @@ pub(crate) unsafe fn load_data(
                 &device.comgr_isa,
                 zluda_dark_api::CUmoduleContent::from_ptr(code.cast())
                     .map_err(|_| CUresult::CUDA_ERROR_INVALID_VALUE)?,
-            )?;
-            Ok(ModuleData::alloc(module_data))
+            );
+            if let Err(CUresult::CUDA_ERROR_NOT_SUPPORTED) = module_data {
+                zluda_log::warn!(LOGGER, "Could not find translatable ptx files");
+                zluda_log::warn!(
+                    LOGGER,
+                    "Is this application built with ptx files included? (+PTX)"
+                );
+            }
+            Ok(ModuleData::alloc(module_data?))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let library_data = LibraryData { modules };

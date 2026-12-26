@@ -2,22 +2,19 @@ use super::context::Context;
 use super::{context, function, LiveCheck, ZludaObject};
 use crate::hip_call_cuda;
 use crate::r#impl::function::FunctionData;
-use crate::r#impl::{comgr_error_to_cuda, device, hipfix, GLOBAL_STATE};
+use crate::r#impl::{comgr_error_to_cuda, device, hipfix, GLOBAL_STATE, LOGGER};
 use cuda_types::{CUmoduleLoadingMode, CUresult};
 use hip_common::CompilationMode;
 use hip_runtime_sys::*;
 use ptx::ModuleParserExt;
 use rustc_hash::FxHashMap;
 use std::borrow::Cow;
+use std::cmp;
 use std::collections::hash_map;
 use std::ffi::{CStr, CString};
 use std::ptr::{self, NonNull};
 use std::sync::Mutex;
-use std::{cmp, sync};
 use zluda_dark_api::{CUmoduleContent, FatbinFileKind};
-use zluda_log::Logger;
-
-static LOGGER: sync::LazyLock<Logger> = sync::LazyLock::new(|| Logger::zluda());
 
 pub(crate) type Module = LiveCheck<ModuleData>;
 

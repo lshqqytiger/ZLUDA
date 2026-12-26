@@ -3,15 +3,16 @@ use cuda_types::*;
 use hip_runtime_sys::*;
 use memoffset::offset_of;
 use static_assertions::assert_impl_one;
-use std::path::PathBuf;
 use std::{
     cell::Cell,
     ffi::{c_void, CStr},
     fs,
     mem::{self, ManuallyDrop, MaybeUninit},
+    path::PathBuf,
     ptr::{self, NonNull},
-    sync::{atomic::AtomicI32, Once},
+    sync::{self, atomic::AtomicI32, Once},
 };
+use zluda_log::Logger;
 
 use self::cache::KernelCache;
 
@@ -37,6 +38,8 @@ pub(crate) mod surface;
 pub(crate) mod surfref;
 pub(crate) mod texobj;
 pub(crate) mod texref;
+
+pub static LOGGER: sync::LazyLock<Logger> = sync::LazyLock::new(|| Logger::zluda());
 
 #[cfg(debug_assertions)]
 pub(crate) fn unimplemented() -> cuda_types::CUresult {
