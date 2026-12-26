@@ -9,6 +9,6 @@ proc-macro = true
 
 [dependencies]
 quote = "1"
-syn = { version = "3", features = ["full", "visit", "visit-mut", "extra-traits"] }
+syn = { version = "3", features = ["full", "visit", "visit-mut"] }
 proc-macro2 = "1.0"
 rustc-hash = "1.1"
