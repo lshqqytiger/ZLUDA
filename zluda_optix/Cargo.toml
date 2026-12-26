@@ -1,5 +1,5 @@
 [package]
-name = "zluda_rt"
+name = "zluda_optix"
 version = "0.0.0"
 authors = ["Andrzej Janik <vosen@vosen.pl>"]
 edition = "2018"
