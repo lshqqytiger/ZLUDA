@@ -1,26 +1,39 @@
-name: CI for Pull Request
+name: Build Test
 on:
+  push:
+    branches:
+      - dev
   pull_request:
-    branches: [dev]
+    branches:
+      - dev
 
 env:
   CARGO_TERM_COLOR: always
-  ROCM_VERSION: "7.2.4"
+  ROCM_VERSION: "10.2"
 
 jobs:
   build_lin:
     name: Build (Linux)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: jlumbroso/free-disk-space@main
       - name: Install ROCm
         run: |
           sudo mkdir --parents --mode=0755 /etc/apt/keyrings
-          sudo sh -c 'wget https://repo.radeon.com/rocm/rocm.gpg.key -O - |  gpg --dearmor | tee /etc/apt/keyrings/rocm.gpg > /dev/null'
-          sudo sh -c 'echo deb [arch=amd64 signed-by=/etc/apt/keyrings/rocm.gpg] https://repo.radeon.com/rocm/apt/${{ env.ROCM_VERSION }} jammy main > /etc/apt/sources.list.d/rocm.list'
+          wget https://stable.repo.amd.com/rocm/gpg/packages.gpg -O - | gpg --dearmor | sudo tee /etc/apt/keyrings/amdrocm.gpg > /dev/null
+          sudo tee /etc/apt/sources.list.d/amdrocm-stable.sources << EOF
+          X-Repo-Id: amdrocm-stable
+          Types: deb
+          URIs: https://stable.repo.amd.com/rocm/core/packages/ubuntu2404/
+          Suites: stable
+          Components: main
+          Architectures: amd64
+          Signed-By: /etc/apt/keyrings/amdrocm.gpg
+          Enabled: yes
+          EOF
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rocm-smi-lib hip-runtime-amd comgr hipblaslt-dev hipfft-dev rocblas-dev rocsolver-dev rocsparse-dev miopen-hip-dev rocm-device-libs
-          echo 'export PATH="$PATH:/opt/rocm/bin"' | sudo tee /etc/profile.d/rocm.sh  
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends amdrocm-core-dev10.2
+          echo 'export PATH="$PATH:/opt/rocm/bin"' | sudo tee /etc/profile.d/rocm.sh
           echo '/opt/rocm/lib' | sudo tee /etc/ld.so.conf.d/rocm.conf
           sudo ldconfig
       - uses: actions/checkout@v4

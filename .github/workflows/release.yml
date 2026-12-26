@@ -1,7 +1,8 @@
-name: Rust
+name: Release
 on:
   push:
-    branches: [master]
+    branches:
+      - master
 
 env:
   CARGO_TERM_COLOR: always
