@@ -81,4 +81,5 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build
         run: |
+          .venv\Scripts\activate
           cargo xtask -r

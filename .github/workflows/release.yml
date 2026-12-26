@@ -144,6 +144,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build
         run: |
+          .venv\Scripts\activate
           cargo xtask zip -r
           Expand-Archive -Path target/release/zluda.zip -DestinationPath target/release
       # https://stackoverflow.com/a/74033027
