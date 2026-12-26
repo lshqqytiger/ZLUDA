@@ -7,7 +7,7 @@ use hip_common::zluda_ext::CudaResult;
 use paste::paste;
 use std::{
     borrow::Cow,
-    ffi::c_void,
+    ffi::{c_char, c_void},
     fmt::Display,
     mem,
     os::raw::{c_int, c_uchar, c_uint, c_ulong, c_ushort},
@@ -390,6 +390,20 @@ dark_api_table!(
             ctx: CUcontext,
             wrapped: *mut u32,
             unwrapped_ctx: *mut CUcontext
+    // This dark api is present at least from 13.2 on Windows
+    [0xdd, 0x9e, 0x98, 0xa4, 0xf4, 0x10, 0x48, 0x44, 0x99, 0xb0, 0xe2, 0xae, 0xb7, 0xb4, 0x32, 0xb5]
+    => HYBRID_RUNTIME [3] {
+        0 => SIZE_OF,
+        // loads nvcudart_hybrid64.dll
+        #[dump]
+        1 => load_hybrid_runtime(
+            name: *const c_char,
+            lookup_fn: *mut *mut c_void,
+            handle: *mut *mut c_void
+        ) -> CUresult,
+        // unloads
+        2 => release_hybrid_runtime(
+            handle: *mut c_void
         ) -> CUresult
     },
     // Functions used by NVIDIA CUDA runtime to detect presence of ZLUDA and fail if it's found

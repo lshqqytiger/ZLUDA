@@ -3,6 +3,7 @@ extern crate zluda_dark_api;
 use crate::log::LogEntry;
 use crate::{log, os};
 use cuda_types::*;
+use std::ffi::{c_char, CStr};
 use std::{
     collections::{hash_map, HashMap},
     ffi::c_void,
@@ -899,6 +900,45 @@ impl CudaDarkApiDump for CudaDarkApiDumpFns {
         if *is_wrapped != 0 {
             fn_logger.log(LogEntry::WrappedContext);
         }
+        fn_logger.result = Some(original_result);
+        original_result
+    }
+
+    unsafe fn load_hybrid_runtime_impl(
+        guid: &[u8; 16],
+        idx: usize,
+        name: *const c_char,
+        lookup_fn: *mut *mut c_void,
+        handle: *mut *mut c_void,
+    ) -> CUresult {
+        let arguments_writer = Box::new(move |writer: &mut dyn std::io::Write| {
+            writer.write_all(b"(name: ")?;
+            format::CudaDisplay::write(CStr::from_ptr(name), "", 0, writer)?;
+            writer.write_all(b", lookup_fn: ")?;
+            format::CudaDisplay::write(&lookup_fn, "", 0, writer)?;
+            writer.write_all(b", handle: ")?;
+            format::CudaDisplay::write(&handle, "", 0, writer)?;
+            write!(writer, ")")
+        });
+        let global_state = &mut *super::GLOBAL_STATE.lock().unwrap();
+        let mut fn_logger = global_state.log_factory.get_logger_dark_api(
+            CUuuid {
+                bytes: guid.clone(),
+            },
+            idx,
+            Some(arguments_writer),
+        );
+        let cuda_state = &mut global_state.delayed_state.unwrap_mut().cuda_state;
+        let original_ptr = cuda_state.dark_api.overrides[guid].1.add(idx);
+        let original_fn = mem::transmute::<
+            _,
+            unsafe extern "system" fn(
+                *const c_char,
+                *mut *mut c_void,
+                *mut *mut c_void,
+            ) -> CUresult,
+        >(*original_ptr);
+        let original_result = original_fn(name, lookup_fn, handle);
         fn_logger.result = Some(original_result);
         original_result
     }

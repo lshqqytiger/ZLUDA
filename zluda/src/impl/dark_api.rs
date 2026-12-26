@@ -7,7 +7,7 @@ use crate::r#impl::{dark_api, stream};
 use cuda_types::*;
 use hip_common::zluda_ext::CudaResult;
 use std::{
-    ffi::c_void,
+    ffi::{c_char, c_void},
     mem,
     os::raw::{c_int, c_uchar, c_uint},
     ptr,
@@ -429,6 +429,62 @@ impl CudaDarkApi for CudaDarkApiZluda {
         _unwrapped_ctx: *mut CUcontext,
     ) -> CUresult {
         *is_wrapped = 0;
+        CUresult::CUDA_SUCCESS
+    }
+
+    #[cfg(not(windows))]
+    unsafe extern "system" fn load_hybrid_runtime(
+        _name: *const c_char,
+        _lookup_fn: *mut *mut c_void,
+        _handle: *mut *mut c_void,
+    ) -> CUresult {
+        CUresult::CUDA_ERROR_NOT_SUPPORTED
+    }
+
+    #[cfg(not(windows))]
+    unsafe extern "system" fn release_hybrid_runtime(_handle: *mut c_void) -> CUresult {
+        CUresult::CUDA_ERROR_NOT_SUPPORTED
+    }
+
+    #[cfg(windows)]
+    unsafe extern "system" fn load_hybrid_runtime(
+        name: *const c_char,
+        lookup_fn: *mut *mut c_void,
+        handle: *mut *mut c_void,
+    ) -> CUresult {
+        use winapi::um::libloaderapi::{GetProcAddress, LoadLibraryA};
+        unsafe fn load_hybrid_runtime_impl(
+            name: *const c_char,
+            lookup_fn: *mut *mut c_void,
+            handle: *mut *mut c_void,
+        ) -> Result<(), CUresult> {
+            if name.is_null() || lookup_fn.is_null() || handle.is_null() {
+                return Err(CUresult::CUDA_ERROR_INVALID_VALUE);
+            }
+            let lib = LoadLibraryA(name);
+            if lib.is_null() {
+                return Err(CUresult::CUDA_ERROR_FILE_NOT_FOUND);
+            }
+            let symbol = GetProcAddress(lib, b"__cudaGetProcAddress\0".as_ptr() as _);
+            if symbol.is_null() {
+                return Err(CUresult::CUDA_ERROR_FILE_NOT_FOUND);
+            }
+            *lookup_fn = symbol as *mut c_void;
+            *handle = lib as *mut c_void;
+            Ok(())
+        }
+        load_hybrid_runtime_impl(name, lookup_fn, handle).into_cuda()
+    }
+
+    #[cfg(windows)]
+    unsafe extern "system" fn release_hybrid_runtime(handle: *mut c_void) -> CUresult {
+        use winapi::um::libloaderapi::FreeLibrary;
+        if handle.is_null() {
+            return CUresult::CUDA_ERROR_INVALID_VALUE;
+        }
+        if FreeLibrary(handle as _) == 0 {
+            return CUresult::CUDA_ERROR_UNKNOWN;
+        }
         CUresult::CUDA_SUCCESS
     }
 }
