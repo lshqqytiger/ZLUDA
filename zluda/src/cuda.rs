@@ -231,7 +231,7 @@ mod definitions {
     use std::ptr;
 
     use cuda_types::*;
-    use hip_runtime_sys::*;
+    use hip_runtime::*;
 
     use crate::hip_call_cuda;
     use crate::r#impl;
@@ -1018,25 +1018,26 @@ mod definitions {
     pub(crate) unsafe fn cuArrayCreate_v2(
         pHandle: *mut CUarray,
         pAllocateArray: *const HIP_ARRAY_DESCRIPTOR,
-    ) -> Result<(), CUresult> {
-        array::create(pHandle, pAllocateArray)
+    ) -> hipError_t {
+        hipArrayCreate(pHandle as _, pAllocateArray)
     }
 
-    pub(crate) unsafe fn cuArrayDestroy(hArray: CUarray) -> Result<(), CUresult> {
-        array::destroy(hArray)
+    pub(crate) unsafe fn cuArrayDestroy(hArray: CUarray) -> hipError_t {
+        let array = hipfix::array::get(hArray);
+        hipArrayDestroy(array)
     }
 
     pub(crate) unsafe fn cuArray3DCreate_v2(
         pHandle: *mut CUarray,
         pAllocateArray: *const HIP_ARRAY3D_DESCRIPTOR,
-    ) -> Result<(), CUresult> {
+    ) -> hipError_t {
         array::create_3d(pHandle, pAllocateArray)
     }
 
     pub(crate) unsafe fn cuArray3DGetDescriptor_v2(
-        pArrayDescriptor: *mut CUDA_ARRAY3D_DESCRIPTOR,
+        pArrayDescriptor: *mut HIP_ARRAY3D_DESCRIPTOR,
         hArray: CUarray,
-    ) -> Result<(), CUresult> {
+    ) -> hipError_t {
         array::get_descriptor_3d(pArrayDescriptor, hArray)
     }
 
@@ -1635,16 +1636,16 @@ mod definitions {
         resource: hipGraphicsResource_t,
         arrayIndex: ::std::os::raw::c_uint,
         mipLevel: ::std::os::raw::c_uint,
-    ) -> Result<(), CUresult> {
-        gl::sub_resource_get_mapped_array(pArray, resource, arrayIndex, mipLevel)
+    ) -> hipError_t {
+        hipGraphicsSubResourceGetMappedArray(pArray as _, resource, arrayIndex, mipLevel)
     }
 
     pub(crate) unsafe fn cuGraphicsGLRegisterBuffer(
         resource: *mut hipGraphicsResource_t,
         buffer: u32,
         flags: ::std::os::raw::c_uint,
-    ) -> Result<(), CUresult> {
-        gl::register_buffer(resource, buffer, flags)
+    ) -> hipError_t {
+        hipGraphicsGLRegisterBuffer(resource, buffer, flags)
     }
 
     pub(crate) unsafe fn cuGraphicsGLRegisterImage(
@@ -1652,8 +1653,8 @@ mod definitions {
         image: u32,
         target: u32,
         flags: ::std::os::raw::c_uint,
-    ) -> Result<(), CUresult> {
-        gl::register_image(resource, image, target, flags)
+    ) -> hipError_t {
+        hipGraphicsGLRegisterImage(resource, image, target, flags)
     }
 
     pub(crate) unsafe fn cuGraphicsMapResources(
@@ -1668,8 +1669,8 @@ mod definitions {
         pDevPtr: *mut hipDeviceptr_t,
         pSize: *mut usize,
         resource: hipGraphicsResource_t,
-    ) -> Result<(), CUresult> {
-        gl::resource_get_mapped_pointer_v2(pDevPtr, pSize, resource)
+    ) -> hipError_t {
+        hipGraphicsResourceGetMappedPointer(pDevPtr as _, pSize, resource)
     }
 
     pub(crate) unsafe fn cuGraphicsUnmapResources(
@@ -1682,8 +1683,8 @@ mod definitions {
 
     pub(crate) unsafe fn cuGraphicsUnregisterResource(
         resource: hipGraphicsResource_t,
-    ) -> Result<(), CUresult> {
-        gl::unregister_resource(resource)
+    ) -> hipError_t {
+        hipGraphicsUnregisterResource(resource)
     }
 
     pub(crate) unsafe fn cuLinkAddData_v2(
@@ -1733,21 +1734,19 @@ mod definitions {
         pHandle: *mut CUmipmappedArray,
         pMipmappedArrayDesc: *const HIP_ARRAY3D_DESCRIPTOR,
         numMipmapLevels: ::std::os::raw::c_uint,
-    ) -> Result<(), CUresult> {
-        array::mipmapped_create(pHandle, pMipmappedArrayDesc, numMipmapLevels)
+    ) -> hipError_t {
+        hipMipmappedArrayCreate(pHandle as _, pMipmappedArrayDesc as _, numMipmapLevels)
     }
 
-    pub(crate) unsafe fn cuMipmappedArrayDestroy(
-        hMipmappedArray: CUmipmappedArray,
-    ) -> Result<(), CUresult> {
-        array::mipmapped_destroy(hMipmappedArray)
+    pub(crate) unsafe fn cuMipmappedArrayDestroy(hMipmappedArray: CUmipmappedArray) -> hipError_t {
+        hipMipmappedArrayDestroy(hMipmappedArray as _)
     }
 
     pub(crate) unsafe fn cuMipmappedArrayGetLevel(
         pLevelArray: *mut CUarray,
         hMipmappedArray: CUmipmappedArray,
         level: ::std::os::raw::c_uint,
-    ) -> Result<(), CUresult> {
-        array::mipmapped_get_level(pLevelArray, hMipmappedArray, level)
+    ) -> hipError_t {
+        hipMipmappedArrayGetLevel(pLevelArray as _, hMipmappedArray as _, level)
     }
 }

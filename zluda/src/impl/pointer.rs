@@ -4,7 +4,7 @@ use std::{
 };
 
 use cuda_types::*;
-use hip_runtime_sys::{
+use hip_runtime::{
     hipDeviceptr_t, hipError_t, hipMemGetAddressRange, hipMemoryType, hipPointerGetAttributes,
     hipPointer_attribute, HIP_RUNTIME,
 };

@@ -1,4 +1,4 @@
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use std::{
     ffi::{CStr, CString},
     mem,
@@ -19,7 +19,7 @@ macro_rules! hip {
         #[allow(unused_unsafe)]
         {
             let err = unsafe { $expr };
-            if err != hip_runtime_sys::hipError_t::hipSuccess {
+            if err != hip_runtime::hipError_t::hipSuccess {
                 return Result::Err(err);
             }
         }

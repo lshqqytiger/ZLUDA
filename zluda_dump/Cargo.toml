@@ -25,7 +25,7 @@ paste = "1.0"
 serde = { version = "1.0.137", features = ["derive"] }
 serde_derive = "1.0.137"
 serde_json = "1.0.81"
-rustc-hash = "1.1"
+rustc-hash = "2.1.5"
 thread-id = "4.0.0"
 
 [target.'cfg(windows)'.dependencies]

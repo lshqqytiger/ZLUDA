@@ -5,7 +5,7 @@ use crate::r#impl::function::FunctionData;
 use crate::r#impl::{comgr_error_to_cuda, device, hipfix, GLOBAL_STATE, LOGGER};
 use cuda_types::{CUmoduleLoadingMode, CUresult};
 use hip_common::CompilationMode;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use ptx::ModuleParserExt;
 use rustc_hash::FxHashMap;
 use std::borrow::Cow;

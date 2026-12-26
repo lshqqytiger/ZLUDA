@@ -1,7 +1,6 @@
-use super::hipfix;
-use crate::hip_call_cuda;
+use crate::{hip_call_cuda, r#impl::hipfix};
 use cuda_types::*;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use std::{mem, ptr};
 
 // Same as in zluda_ptx_impl.cpp
@@ -14,12 +13,19 @@ pub(crate) unsafe fn create(
     if p_res_desc == ptr::null() {
         return Err(CUresult::CUDA_ERROR_INVALID_VALUE);
     }
-    let desc = to_surface_desc(*p_res_desc)?;
+    let res_desc = &*p_res_desc;
     // We need to check array format and channel count to set top bits of the surface object.
     // HIP does not support non-Array sources anyway
-    if desc.resType != hipResourceType::hipResourceTypeArray {
+    if res_desc.resType != CUresourcetype::CU_RESOURCE_TYPE_ARRAY {
         return Err(CUresult::CUDA_ERROR_NOT_SUPPORTED);
     }
+    let array = hipfix::array::get(res_desc.res.array.hArray);
+    let desc = hipResourceDesc {
+        resType: hipResourceType::hipResourceTypeArray,
+        res: hipResourceDesc__bindgen_ty_1 {
+            array: hipResourceDesc__bindgen_ty_1__bindgen_ty_1 { array },
+        },
+    };
     let mut surf_obj = mem::zeroed();
     hip_call_cuda!(hipCreateSurfaceObject(&mut surf_obj, &desc));
     let top_reserved_bits = surf_obj as usize >> (usize::BITS - IMAGE_RESERVED_TOP_BITS);
@@ -59,22 +65,5 @@ pub(crate) fn format_size(f: hipArray_Format) -> Result<usize, CUresult> {
         | hipArray_Format::HIP_AD_FORMAT_SIGNED_INT32
         | hipArray_Format::HIP_AD_FORMAT_FLOAT => 4,
         _ => return Err(CUresult::CUDA_ERROR_NOT_SUPPORTED),
-    })
-}
-
-unsafe fn to_surface_desc(res_desc: CUDA_RESOURCE_DESC) -> Result<hipResourceDesc, CUresult> {
-    let res_type = mem::transmute(res_desc.resType);
-    let array = hipfix::array::Array::from_cuda(res_desc.res.array.hArray)?;
-    let res: hipResourceDesc__bindgen_ty_1 = match res_desc.resType {
-        CUresourcetype::CU_RESOURCE_TYPE_ARRAY => hipResourceDesc__bindgen_ty_1 {
-            array: hipResourceDesc__bindgen_ty_1__bindgen_ty_1 {
-                array: array.to_hip(),
-            },
-        },
-        _ => return Err(CUresult::CUDA_ERROR_NOT_SUPPORTED),
-    };
-    Ok(hipResourceDesc {
-        resType: res_type,
-        res,
     })
 }

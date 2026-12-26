@@ -2,7 +2,7 @@ use super::{stream, LiveCheck, ZludaObject};
 use crate::{hip_call_cuda, r#impl::hipfix};
 use cuda_types::*;
 use hip_common::CompilationMode;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use std::{ffi::c_void, ptr};
 
 const CU_LAUNCH_PARAM_BUFFER_POINTER: *mut c_void = 1 as *mut _;

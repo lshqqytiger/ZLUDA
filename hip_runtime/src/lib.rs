@@ -1,10 +1,103 @@
+//! Wrap amdhip64 library to achieve two goals:
+//! 1. Support dlls with different names on Windows (amdhip64_7.dll, amdhip64_6.dll, amdhip64.dll)
+//! 2. Fix HIP SDK 5 functions to match their behavior in later versions
+//! This crate does not provide CUDA compatible functionality
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types)]
+mod legacy;
+
+pub mod array;
+pub use array::*;
+pub mod gl;
+pub use gl::*;
+pub mod surfobj;
+pub use surfobj::*;
+pub mod texref;
+pub use texref::*;
+pub mod texobj;
+pub use texobj::*;
+pub mod memory;
+pub use memory::*;
+pub mod unwrapped;
+
 use hip_proc_macro::{hip_function_declarations, hip_nonfunction_declarations, hip_runtime_api};
-use std::{ffi, sync};
+use std::{ffi, mem, sync};
 use zluda_log::Logger;
+
+#[macro_export]
+macro_rules! unwrap_fn {
+    ($fn_ident: expr) => {
+        if cfg!(debug_assertions) {
+            $fn_ident.unwrap_or_else(|| panic!("Failed to load function {}", stringify!($fn_ident)))
+        } else {
+            $fn_ident.unwrap()
+        }
+    };
+}
+
+#[macro_export]
+macro_rules! hip_call {
+    ($call: expr) => {{
+        let result = unsafe { $call };
+        if result != hipError_t::hipSuccess {
+            return result.into();
+        }
+    }};
+}
 
 static LOGGER: sync::LazyLock<Logger> = sync::LazyLock::new(|| Logger::hip());
 pub static HIP_RUNTIME: sync::LazyLock<HipRuntime> = sync::LazyLock::new(|| HipRuntime::new());
+
+impl Into<hipError_t> for Result<(), hipError_t> {
+    fn into(self) -> hipError_t {
+        match self {
+            Ok(_) => hipError_t::hipSuccess,
+            Err(e) => e,
+        }
+    }
+}
+
+impl Into<Result<(), hipError_t>> for hipError_t {
+    fn into(self) -> Result<(), hipError_t> {
+        match self {
+            hipError_t::hipSuccess => Ok(()),
+            e => Err(e),
+        }
+    }
+}
+
+pub(crate) trait Wrap<T>
+where
+    Self: Sized,
+{
+    /// give up ownership and return a mutable reference to self
+    unsafe fn release<'a>(self) -> &'a mut Self {
+        unsafe { Box::into_raw(Box::new(self)).as_mut_unchecked() }
+    }
+    /// from zluda
+    unsafe fn import<'a>(ptr: *const T) -> &'a Self {
+        unsafe { (ptr as *const Self).as_ref_unchecked() }
+    }
+    /// from zluda
+    unsafe fn import_mut<'a>(ptr: *mut T) -> &'a mut Self {
+        unsafe { (ptr as *mut Self).as_mut_unchecked() }
+    }
+}
+
+trait WrapMut<T> {
+    /// to zluda
+    fn export(self) -> *mut T;
+    /// regain ownership and drop
+    unsafe fn drop(self);
+}
+
+impl<T, U: Wrap<T>> WrapMut<T> for &mut U {
+    fn export(self) -> *mut T {
+        self as *mut U as _
+    }
+    unsafe fn drop(self) {
+        drop(unsafe { Box::from_raw(self) });
+    }
+}
 
 #[cfg(windows)]
 fn discover_hip_path() -> Option<String> {
@@ -149,11 +242,98 @@ pub fn hipGetDeviceProperties(
         }
         Compatibility::Modern {
             hipGetDevicePropertiesR0600,
-        } => unsafe { hipGetDevicePropertiesR0600.unwrap()(prop, device_id) },
+        } => {
+            let hipGetDevicePropertiesR0600 = unwrap_fn!(hipGetDevicePropertiesR0600);
+            unsafe { hipGetDevicePropertiesR0600(prop, device_id) }
+        }
     }
 }
 
-hip_function_declarations!([hipGetDevicePropertiesR0600]);
+hip_function_declarations!([
+    // HIP SDK 5 arrays need format substitutions
+    // Array-related functions without compatibility wrappers are not exported
+    hipArrayCreate,
+    hipArrayDestroy,
+    hipArrayGetDescriptor,
+    hipArray3DCreate,
+    hipArray3DGetDescriptor,
+    hipMipmappedArrayCreate,
+    hipMipmappedArrayDestroy,
+    hipMipmappedArrayGetLevel,
+    hipCreateSurfaceObject,
+    hipGetTextureObjectResourceDesc,
+    hipTexObjectCreate,
+    hipTexRefSetArray,
+    hipGraphicsGLRegisterBuffer,
+    hipGraphicsGLRegisterImage,
+    hipGraphicsMapResources,
+    hipGraphicsUnmapResources,
+    hipGraphicsResourceGetMappedPointer,
+    hipGraphicsUnregisterResource,
+    hipGraphicsSubResourceGetMappedArray,
+    hipExternalMemoryGetMappedMipmappedArray,
+    hipMallocArray,
+    hipMalloc3DArray,
+    hipFreeArray,
+    hipArrayGetInfo,
+    hipMallocMipmappedArray,
+    hipFreeMipmappedArray,
+    hipGetMipmappedArrayLevel,
+    hipMipmappedArrayGetMemoryRequirements,
+    hipMemcpyAtoD,
+    hipMemcpyDtoA,
+    hipMemcpyAtoA,
+    hipMemcpyAtoH,
+    hipMemcpyAtoHAsync,
+    hipMemcpyHtoA,
+    hipMemcpyHtoAAsync,
+    hipMemcpyToArray,
+    hipMemcpyFromArray,
+    hipMemcpy2DToArray,
+    hipMemcpy2DToArrayAsync,
+    hipMemcpy2DFromArray,
+    hipMemcpy2DFromArrayAsync,
+    hipMemcpy2DArrayToArray,
+    hipMemcpyParam2D,
+    hipMemcpyParam2DAsync,
+    hipMemcpy3D,
+    hipMemcpy3DAsync,
+    hipMemcpy3DBatchAsync,
+    hipMemcpy3DPeer,
+    hipMemcpy3DPeerAsync,
+    hipMemcpyFromArray_spt,
+    hipMemcpy2DToArray_spt,
+    hipMemcpy2DToArrayAsync_spt,
+    hipMemcpy2DFromArray_spt,
+    hipMemcpy2DFromArrayAsync_spt,
+    hipMemcpy3D_spt,
+    hipMemcpy3DAsync_spt,
+    hipCreateTextureObject,
+    hipGetChannelDesc,
+    hipTexObjectGetResourceDesc,
+    hipBindTextureToArray,
+    hipBindTextureToMipmappedArray,
+    hipTexRefGetArray,
+    hipTexRefGetMipMappedArray,
+    hipTexRefSetMipmappedArray,
+    hipMemMapArrayAsync,
+    hipGraphAddNode,
+    hipGraphNodeSetParams,
+    hipGraphExecNodeSetParams,
+    hipDrvMemcpy2DUnaligned,
+    hipDrvMemcpy3D,
+    hipDrvMemcpy3DAsync,
+    hipDrvGraphAddMemcpyNode,
+    hipGraphAddMemcpyNode,
+    hipGraphMemcpyNodeGetParams,
+    hipGraphMemcpyNodeSetParams,
+    hipGraphExecMemcpyNodeSetParams,
+    hipDrvGraphMemcpyNodeGetParams,
+    hipDrvGraphMemcpyNodeSetParams,
+    hipDrvGraphExecMemcpyNodeSetParams,
+    // HIP SDK 6 has breaking changes on device properties API
+    hipGetDevicePropertiesR0600
+]);
 
 hip_runtime_api!([hipGetDevicePropertiesR0600]);
 

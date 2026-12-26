@@ -1,396 +1,29 @@
 // This module is the central place for HIP workarounds
+// TODO: investigate if workarounds are still necessary for newer HIP versions
+// and move legacy-specific workarounds to hip_runtime crate
 use super::{function::FunctionData, stream, LiveCheck};
 use cuda_types::*;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use std::{env, ptr};
 
-// memcpy3d fails when copying array1d arrays, so we mark all layered arrays by
-// settings LSB
 pub(crate) mod array {
     use crate::{
         hip_call_cuda,
         r#impl::{memcpy3d_from_cuda, memory_type_from_cuda, FromCuda},
     };
     use cuda_types::*;
-    use hip_runtime_sys::*;
-    use std::{mem, ptr, sync};
+    use hip_runtime::*;
+    use std::ptr;
 
-    // For some reason HIP does not tolerate hipArraySurfaceLoadStore, even though
-    // it works just fine
-    pub(crate) unsafe fn array_3d_create(descriptor: &mut HIP_ARRAY3D_DESCRIPTOR) {
-        descriptor.Flags &= !hipArraySurfaceLoadStore;
+    // memcpy3d fails when copying array1d arrays, so we mark all layered arrays by
+    // settings LSB
+    pub(crate) fn get(cuda: CUarray) -> hipArray_t {
+        (cuda as usize & !3usize) as hipArray_t
     }
 
-    #[must_use]
-    pub(crate) fn get_non_broken_format(format: hipArray_Format) -> (u32, hipArray_Format) {
-        match format {
-            hipArray_Format::HIP_AD_FORMAT_HALF => {
-                (2, hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT16)
-            }
-            hipArray_Format::HIP_AD_FORMAT_SIGNED_INT16 => {
-                (1, hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT16)
-            }
-            hipArray_Format::HIP_AD_FORMAT_SIGNED_INT8 => {
-                (1, hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT8)
-            }
-            f => (0, f),
-        }
-    }
-
-    #[must_use]
-    pub(crate) unsafe fn get_broken_format_or_default(
-        zluda_flag: u32,
-        format: hipArray_Format,
-    ) -> hipArray_Format {
-        get_broken_format(zluda_flag, format).unwrap_or(format)
-    }
-
-    #[must_use]
-    pub(crate) unsafe fn get_broken_format_mipmapped(
-        array: CUmipmappedArray,
-    ) -> Result<(&'static hipMipmappedArray, Option<hipArray_Format>), CUresult> {
-        let hip_array = MipmappedArray::from_cuda(array)?;
-        let hip_array_ref = hip_array
-            .to_hip()
-            .as_ref()
-            .ok_or(CUresult::CUDA_ERROR_INVALID_VALUE)?;
-        let format_override = get_broken_format(hip_array.zluda_flag, hip_array_ref.format);
-        Ok((hip_array_ref, format_override))
-    }
-
-    pub(crate) fn get_broken_format(
-        zluda_flag: u32,
-        format: hipArray_Format,
-    ) -> Option<hipArray_Format> {
-        Some(match (zluda_flag, format) {
-            (2, hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT16) => {
-                hipArray_Format::HIP_AD_FORMAT_HALF
-            }
-            (1, hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT16) => {
-                hipArray_Format::HIP_AD_FORMAT_SIGNED_INT16
-            }
-            (1, hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT8) => {
-                hipArray_Format::HIP_AD_FORMAT_SIGNED_INT8
-            }
-            (_, _) => return None,
-        })
-    }
-
-    pub(crate) trait TryIntoCuda<T> {
-        unsafe fn try_into_cuda(self) -> Result<T, CUresult>;
-    }
-
-    pub(crate) struct Array {
-        ptr: hipArray_t,
-        pub zluda_flag: u32,
-        pub mipmap_zero_height: bool,
-        pub mipmap_zero_depth: bool,
-        layered_dimensions: Option<usize>,
-    }
-
-    impl Array {
-        #[inline]
-        pub(crate) fn new(ptr: hipArray_t, zluda_flag: u32) -> Self {
-            Self {
-                ptr,
-                zluda_flag,
-                layered_dimensions: None,
-                mipmap_zero_height: false,
-                mipmap_zero_depth: false,
-            }
-        }
-
-        #[inline]
-        pub(crate) fn new_3d(ptr: hipArray_t, zluda_flag: u32, layered_dimensions: usize) -> Self {
-            Self {
-                ptr,
-                zluda_flag,
-                layered_dimensions: Some(layered_dimensions),
-                mipmap_zero_height: false,
-                mipmap_zero_depth: false,
-            }
-        }
-
-        #[inline]
-        pub(crate) fn to_hip(&self) -> hipArray_t {
-            self.ptr
-        }
-
-        #[inline]
-        pub(crate) unsafe fn raw_from_cuda(cuda: CUarray) -> *mut Self {
-            (cuda as usize & !3usize) as *mut Self
-        }
-
-        #[inline]
-        pub(crate) unsafe fn from_cuda<'r>(cuda: CUarray) -> Result<&'r Self, CUresult> {
-            let ptr = Self::raw_from_cuda(cuda);
-            ptr.as_ref().ok_or(CUresult::CUDA_ERROR_INVALID_VALUE)
-        }
-    }
-
-    impl TryIntoCuda<CUarray> for *mut Array {
-        #[inline]
-        unsafe fn try_into_cuda(self) -> Result<CUarray, CUresult> {
-            if let Some(array) = self.as_ref() {
-                let layered_dimensions = array.layered_dimensions;
-                if let Some(layered_dimensions) = layered_dimensions {
-                    Ok((self as usize | layered_dimensions) as CUarray)
-                } else {
-                    Ok(self as CUarray)
-                }
-            } else {
-                Err(CUresult::CUDA_ERROR_INVALID_VALUE)
-            }
-        }
-    }
-
-    pub(crate) struct MipmappedArray {
-        ptr: hipMipmappedArray_t,
-        pub zluda_flag: u32,
-        level_arrays: sync::Mutex<Vec<Option<Array>>>,
-    }
-
-    impl MipmappedArray {
-        #[inline]
-        pub(crate) fn new(ptr: hipMipmappedArray_t, level: u32, zluda_flag: u32) -> Self {
-            let mut level_arrays = Vec::with_capacity(level as usize);
-            for _ in 0..level {
-                level_arrays.push(None);
-            }
-            Self {
-                ptr,
-                zluda_flag,
-                level_arrays: sync::Mutex::new(level_arrays),
-            }
-        }
-
-        #[inline]
-        pub(crate) fn to_hip(&self) -> hipMipmappedArray_t {
-            self.ptr
-        }
-
-        #[inline]
-        pub(crate) unsafe fn raw_from_cuda(cuda: CUmipmappedArray) -> *mut Self {
-            (cuda as usize & !3usize) as *mut Self
-        }
-
-        #[inline]
-        pub(crate) unsafe fn from_cuda<'r>(cuda: CUmipmappedArray) -> Result<&'r Self, CUresult> {
-            let ptr = Self::raw_from_cuda(cuda);
-            ptr.as_ref().ok_or(CUresult::CUDA_ERROR_INVALID_VALUE)
-        }
-
-        #[inline]
-        pub(crate) unsafe fn get_level(&self, level: u32) -> Result<*mut Array, CUresult> {
-            let mut level_arrays = self
-                .level_arrays
-                .lock()
-                .map_err(|_| CUresult::CUDA_ERROR_UNKNOWN)?;
-            if (level as usize) >= level_arrays.len() {
-                return Err(CUresult::CUDA_ERROR_INVALID_VALUE);
-            }
-            let slot = &mut level_arrays[level as usize];
-            if let Some(array) = slot {
-                return Ok(array);
-            }
-            let mut hip_array = mem::zeroed();
-            hip_call_cuda!(hipMipmappedArrayGetLevel(&mut hip_array, self.ptr, level));
-            let mut array = Array::new(hip_array, self.zluda_flag);
-            let mipmapped_array = self
-                .ptr
-                .as_ref()
-                .ok_or(CUresult::CUDA_ERROR_INVALID_VALUE)?;
-            if mipmapped_array.height == 0 {
-                array.mipmap_zero_height = true;
-            }
-            if mipmapped_array.depth == 0 {
-                array.mipmap_zero_depth = true;
-            }
-            *slot = Some(array);
-            Ok(slot.as_mut().unwrap())
-        }
-    }
-
-    impl TryIntoCuda<CUmipmappedArray> for *mut MipmappedArray {
-        #[inline]
-        unsafe fn try_into_cuda(self) -> Result<CUmipmappedArray, CUresult> {
-            if let Some(array) = self.as_ref() {
-                let zluda_flag = array.zluda_flag as usize;
-                Ok((self as usize | zluda_flag) as CUmipmappedArray)
-            } else {
-                Err(CUresult::CUDA_ERROR_INVALID_VALUE)
-            }
-        }
-    }
-
-    pub(crate) unsafe fn with_resource_desc<T>(
-        res_desc: *const CUDA_RESOURCE_DESC,
-        res_desc_view: *const HIP_RESOURCE_VIEW_DESC,
-        fn_: impl FnOnce(*const HIP_RESOURCE_DESC, *const HIP_RESOURCE_VIEW_DESC) -> T,
-    ) -> Result<T, CUresult> {
-        let cuda = &*res_desc;
-        if cuda.resType == CUresourcetype::CU_RESOURCE_TYPE_ARRAY {
-            let mut cuda = *cuda;
-            let hip_array = Array::from_cuda(cuda.res.array.hArray)?;
-            cuda.res.array.hArray = hip_array.to_hip() as _;
-            let mut hip_array_desc = mem::zeroed();
-            hip_call_cuda!(hipArray3DGetDescriptor(
-                &mut hip_array_desc,
-                hip_array.to_hip()
-            ));
-            if let Some(new_format) = get_broken_format(hip_array.zluda_flag, hip_array_desc.Format)
-            {
-                return if res_desc_view.is_null() {
-                    let res_desc_view = HIP_RESOURCE_VIEW_DESC {
-                        format: resource_view_format(new_format, hip_array_desc.NumChannels)?,
-                        width: hip_array_desc.Width,
-                        height: if hip_array.mipmap_zero_height {
-                            // HIP returns 1 here for no good reason
-                            0
-                        } else {
-                            hip_array_desc.Height
-                        },
-                        depth: if hip_array.mipmap_zero_depth {
-                            // HIP returns 1 here for no good reason
-                            0
-                        } else {
-                            hip_array_desc.Depth
-                        },
-                        firstMipmapLevel: 0,
-                        lastMipmapLevel: 0,
-                        firstLayer: 0,
-                        lastLayer: 0,
-                        reserved: mem::zeroed(),
-                    };
-                    Ok(fn_(
-                        (&cuda as *const CUDA_RESOURCE_DESC).cast::<HIP_RESOURCE_DESC>(),
-                        &res_desc_view,
-                    ))
-                } else {
-                    Err(CUresult::CUDA_ERROR_NOT_SUPPORTED)
-                };
-            }
-            Ok(fn_(
-                (&cuda as *const CUDA_RESOURCE_DESC).cast::<HIP_RESOURCE_DESC>(),
-                res_desc_view,
-            ))
-        } else if cuda.resType == CUresourcetype::CU_RESOURCE_TYPE_MIPMAPPED_ARRAY {
-            let (hip_mipmapped_array, format_override) =
-                get_broken_format_mipmapped(cuda.res.mipmap.hMipmappedArray)?;
-            let mut cuda = *cuda;
-            cuda.res.mipmap.hMipmappedArray = mem::transmute(hip_mipmapped_array as *const _);
-            if let Some(new_format) = format_override {
-                return if res_desc_view.is_null() {
-                    let res_desc_view = HIP_RESOURCE_VIEW_DESC {
-                        format: resource_view_format(new_format, hip_mipmapped_array.num_channels)?,
-                        width: hip_mipmapped_array.width as usize,
-                        height: hip_mipmapped_array.height as usize,
-                        depth: hip_mipmapped_array.depth as usize,
-                        firstMipmapLevel: hip_mipmapped_array.min_mipmap_level,
-                        lastMipmapLevel: hip_mipmapped_array.max_mipmap_level,
-                        firstLayer: 0,
-                        lastLayer: 0,
-                        reserved: mem::zeroed(),
-                    };
-                    Ok(fn_(
-                        (&cuda as *const CUDA_RESOURCE_DESC).cast::<HIP_RESOURCE_DESC>(),
-                        &res_desc_view,
-                    ))
-                } else {
-                    Err(CUresult::CUDA_ERROR_NOT_SUPPORTED)
-                };
-            }
-            Ok(fn_(
-                (&cuda as *const CUDA_RESOURCE_DESC).cast::<HIP_RESOURCE_DESC>(),
-                res_desc_view,
-            ))
-        } else {
-            Ok(fn_(
-                (cuda as *const CUDA_RESOURCE_DESC).cast::<HIP_RESOURCE_DESC>(),
-                res_desc_view,
-            ))
-        }
-    }
-
-    fn resource_view_format(
-        format: hipArray_Format,
-        num_channels: u32,
-    ) -> Result<HIPresourceViewFormat, CUresult> {
-        Ok(match (format, num_channels) {
-            (hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT8, 1) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_UINT_1X8
-            }
-            (hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT8, 2) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_UINT_2X8
-            }
-            (hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT8, 4) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_UINT_4X8
-            }
-            (hipArray_Format::HIP_AD_FORMAT_SIGNED_INT8, 1) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_SINT_1X8
-            }
-            (hipArray_Format::HIP_AD_FORMAT_SIGNED_INT8, 2) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_SINT_2X8
-            }
-            (hipArray_Format::HIP_AD_FORMAT_SIGNED_INT8, 4) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_SINT_4X8
-            }
-            (hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT16, 1) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_UINT_1X16
-            }
-            (hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT16, 2) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_UINT_2X16
-            }
-            (hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT16, 4) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_UINT_4X16
-            }
-            (hipArray_Format::HIP_AD_FORMAT_SIGNED_INT16, 1) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_SINT_1X16
-            }
-            (hipArray_Format::HIP_AD_FORMAT_SIGNED_INT16, 2) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_SINT_2X16
-            }
-            (hipArray_Format::HIP_AD_FORMAT_SIGNED_INT16, 4) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_SINT_4X16
-            }
-            (hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT32, 1) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_UINT_1X32
-            }
-            (hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT32, 2) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_UINT_2X32
-            }
-            (hipArray_Format::HIP_AD_FORMAT_UNSIGNED_INT32, 4) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_UINT_4X32
-            }
-            (hipArray_Format::HIP_AD_FORMAT_SIGNED_INT32, 1) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_SINT_1X32
-            }
-            (hipArray_Format::HIP_AD_FORMAT_SIGNED_INT32, 2) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_SINT_2X32
-            }
-            (hipArray_Format::HIP_AD_FORMAT_SIGNED_INT32, 4) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_SINT_4X32
-            }
-            (hipArray_Format::HIP_AD_FORMAT_HALF, 1) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_FLOAT_1X16
-            }
-            (hipArray_Format::HIP_AD_FORMAT_HALF, 2) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_FLOAT_2X16
-            }
-            (hipArray_Format::HIP_AD_FORMAT_HALF, 4) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_FLOAT_4X16
-            }
-            (hipArray_Format::HIP_AD_FORMAT_FLOAT, 1) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_FLOAT_1X32
-            }
-            (hipArray_Format::HIP_AD_FORMAT_FLOAT, 2) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_FLOAT_2X32
-            }
-            (hipArray_Format::HIP_AD_FORMAT_FLOAT, 4) => {
-                HIPresourceViewFormat::HIP_RES_VIEW_FORMAT_FLOAT_4X32
-            }
-            _ => return Err(CUresult::CUDA_ERROR_NOT_SUPPORTED),
-        })
+    pub(crate) fn to_cuda(array: hipArray_t, layered_dims: usize) -> CUarray {
+        let a1d_layered = layered_dims as usize;
+        ((array as usize) | a1d_layered) as CUarray
     }
 
     pub(crate) fn get_layered_dimensions(cuda: CUarray) -> usize {
@@ -534,35 +167,21 @@ pub(crate) mod array {
         }
     }
 
-    pub(crate) unsafe fn memcpy_get_array_or_null(
-        type_: CUmemorytype,
-        array: CUarray,
-    ) -> Result<hipArray_t, CUresult> {
-        if type_ == CUmemorytype::CU_MEMORYTYPE_ARRAY {
-            let array = Array::from_cuda(array)?;
-            Ok(array.to_hip())
-        } else {
-            Ok(ptr::null_mut())
-        }
-    }
-
     unsafe fn memcpy3d_to_2d_layered(desc_3d: &CUDA_MEMCPY3D) -> Result<hip_Memcpy2D, CUresult> {
-        let src_array = memcpy_get_array_or_null(desc_3d.srcMemoryType, desc_3d.srcArray)?;
-        let dst_array = memcpy_get_array_or_null(desc_3d.dstMemoryType, desc_3d.dstArray)?;
         Ok(hip_Memcpy2D {
             srcXInBytes: desc_3d.srcXInBytes,
             srcY: desc_3d.srcY,
             srcMemoryType: memory_type_from_cuda(desc_3d.srcMemoryType),
             srcHost: desc_3d.srcHost,
             srcDevice: FromCuda::from_cuda(desc_3d.srcDevice),
-            srcArray: src_array,
+            srcArray: get(desc_3d.srcArray),
             srcPitch: desc_3d.srcPitch,
             dstXInBytes: desc_3d.dstXInBytes,
             dstY: desc_3d.dstY,
             dstMemoryType: memory_type_from_cuda(desc_3d.dstMemoryType),
             dstHost: desc_3d.dstHost,
             dstDevice: FromCuda::from_cuda(desc_3d.dstDevice),
-            dstArray: dst_array,
+            dstArray: get(desc_3d.dstArray),
             dstPitch: desc_3d.dstPitch,
             WidthInBytes: desc_3d.WidthInBytes,
             Height: desc_3d.Depth,
@@ -576,102 +195,6 @@ pub(crate) mod array {
         } else {
             None
         }
-    }
-}
-
-pub(crate) mod gl {
-    use crate::{hip_call_cuda, r#impl::hipfix::array::Array};
-    use cuda_types::CUresult;
-    use hip_runtime_sys::{
-        hipGLDeviceList, hipGLGetDevices, hipGraphicsResource_t,
-        hipGraphicsSubResourceGetMappedArray,
-    };
-    use rustc_hash::FxHashMap;
-    use std::{collections::hash_map::Entry, mem, ptr, sync};
-
-    pub(crate) trait IntoCuda {
-        fn into_cuda(self) -> hipGraphicsResource_t;
-    }
-
-    pub(crate) struct Resource {
-        ptr: hipGraphicsResource_t,
-        mapped_arrays: sync::Mutex<FxHashMap<u32, Box<Array>>>,
-    }
-
-    impl Resource {
-        pub(crate) fn new(ptr: hipGraphicsResource_t) -> Self {
-            Self {
-                ptr,
-                mapped_arrays: sync::Mutex::new(FxHashMap::default()),
-            }
-        }
-
-        pub(crate) fn to_hip(&self) -> hipGraphicsResource_t {
-            self.ptr
-        }
-
-        pub(crate) fn raw_from_cuda(ptr: hipGraphicsResource_t) -> *mut Resource {
-            ptr as _
-        }
-
-        pub(crate) unsafe fn from_cuda<'r>(
-            ptr: hipGraphicsResource_t,
-        ) -> Result<&'r Resource, CUresult> {
-            let ptr = Self::raw_from_cuda(ptr);
-            ptr.as_ref().ok_or(CUresult::CUDA_ERROR_INVALID_VALUE)
-        }
-
-        pub(crate) unsafe fn get_mapped_array(
-            &self,
-            array_index: u32,
-            mip_level: u32,
-        ) -> Result<*mut Array, CUresult> {
-            if array_index != 0 {
-                return Err(CUresult::CUDA_ERROR_INVALID_VALUE);
-            }
-            let mut mapped_arrays = self
-                .mapped_arrays
-                .lock()
-                .map_err(|_| CUresult::CUDA_ERROR_UNKNOWN)?;
-            let array = match mapped_arrays.entry(mip_level) {
-                Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => {
-                    let mut hip_array = mem::zeroed();
-                    hip_call_cuda!(hipGraphicsSubResourceGetMappedArray(
-                        &mut hip_array,
-                        self.ptr,
-                        0,
-                        mip_level
-                    ));
-                    entry.insert(Box::new(Array::new(hip_array, 0)))
-                }
-            };
-            Ok(array.as_mut())
-        }
-
-        pub(crate) fn flush_mapped_arrays(&self) -> Result<(), CUresult> {
-            let mapped_arrays = &mut *self
-                .mapped_arrays
-                .lock()
-                .map_err(|_| CUresult::CUDA_ERROR_UNKNOWN)?;
-            mapped_arrays.clear();
-            Ok(())
-        }
-    }
-
-    impl IntoCuda for *mut Resource {
-        fn into_cuda(self) -> hipGraphicsResource_t {
-            self as _
-        }
-    }
-
-    // As of ROCm ~5.6, if you call some OpenGL interop functions (hipGraphicsGLRegisterBuffer and such) without
-    // calling OpenGL interop functions first, you get failures due to OpenGL interop being uninitialized.
-    // Calling hipGLGetDevices(...) internally calls setupGLInteropOnce which sets up required interop:
-    // https://github.com/ROCm-Developer-Tools/clr/blob/5a0085e5166640b1a93822454aa6652335740de4/hipamd/src/hip_gl.cpp#L92C36-L92C54
-    #[allow(unused_must_use)]
-    pub(crate) fn init_opengl() {
-        hipGLGetDevices(ptr::null_mut(), ptr::null_mut(), 0, hipGLDeviceList(0));
     }
 }
 

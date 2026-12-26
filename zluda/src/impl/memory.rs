@@ -3,7 +3,7 @@ use super::{hipfix, stream};
 use crate::hip_call_cuda;
 use crate::r#impl::{memcpy2d_from_cuda, GLOBAL_STATE};
 use cuda_types::*;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use std::{mem, ptr};
 
 pub(crate) unsafe fn alloc(dptr: *mut hipDeviceptr_t, mut bytesize: usize) -> Result<(), CUresult> {

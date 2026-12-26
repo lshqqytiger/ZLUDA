@@ -109,15 +109,8 @@ pub fn hip_function_declarations(tokens: proc_macro::TokenStream) -> proc_macro:
         .collect::<Vec<_>>();
     quote! {
         #(#[inline]
-        pub fn #fn_idents(#fn_inputs) #fn_outputs {
-            #[cfg(debug_assertions)]
-            let #fn_idents = if let Some(#fn_idents) = HIP_RUNTIME.#fn_idents {
-                #fn_idents
-            } else {
-                panic!("Failed to load function {}", stringify!(#fn_idents));
-            };
-            #[cfg(not(debug_assertions))]
-            let #fn_idents = HIP_RUNTIME.#fn_idents.unwrap();
+        pub unsafe fn #fn_idents(#fn_inputs) #fn_outputs {
+            let #fn_idents = unwrap_fn!(HIP_RUNTIME.#fn_idents);
             unsafe { #fn_idents(#(#fn_input_symbols),*) }
         })*
     }

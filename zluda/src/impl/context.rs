@@ -4,7 +4,7 @@
 use super::{fold_cuda_errors, module, stream, LiveCheck, ZludaObject};
 use crate::hip_call_cuda;
 use cuda_types::*;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::ptr;
 use std::sync::atomic::AtomicU32;

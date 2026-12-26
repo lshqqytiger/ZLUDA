@@ -1,7 +1,7 @@
 use super::{function, stream, LiveCheck};
 use crate::hip_call_cuda;
 use cuda_types::*;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 
 pub(crate) unsafe fn add_kernel_node(
     ph_graph_node: *mut hipGraphNode_t,

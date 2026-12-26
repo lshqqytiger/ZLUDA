@@ -802,14 +802,14 @@ unsafe fn spgemm_reuse_copy(
             let size: usize = (c_rows + 1) as usize * element_size(c_row_ptr_type);
             let mut hip_stream = ptr::null_mut();
             call! { rocsparse_get_stream(handle.cast(), &mut hip_stream) };
-            let error = hip_runtime_sys::hipMemcpyAsync(
+            let error = hip_runtime::hipMemcpyAsync(
                 c_row_ptr,
                 spgemm_descr.external_buffer3,
                 size,
-                hip_runtime_sys::hipMemcpyKind::hipMemcpyDefault,
+                hip_runtime::hipMemcpyKind::hipMemcpyDefault,
                 hip_stream.cast(),
             );
-            if error != hip_runtime_sys::hipError_t::hipSuccess {
+            if error != hip_runtime::hipError_t::hipSuccess {
                 return cusparseStatus_t::CUSPARSE_STATUS_INTERNAL_ERROR;
             }
         }
@@ -1361,9 +1361,7 @@ unsafe fn create_dn_mat(
     ))
 }
 
-unsafe fn destroy_dn_mat(
-    dn_mat_descr: cusparseDnMatDescr_t,
-) -> cusparseStatus_t {
+unsafe fn destroy_dn_mat(dn_mat_descr: cusparseDnMatDescr_t) -> cusparseStatus_t {
     to_cuda(rocsparse_destroy_dnmat_descr(dn_mat_descr.cast()))
 }
 
@@ -1396,20 +1394,14 @@ unsafe fn dn_mat_get_values(
     dn_mat_descr: cusparseDnMatDescr_t,
     values: *mut *mut ::std::os::raw::c_void,
 ) -> cusparseStatus_t {
-    to_cuda(rocsparse_dnmat_get_values(
-        dn_mat_descr.cast(),
-        values,
-    ))
+    to_cuda(rocsparse_dnmat_get_values(dn_mat_descr.cast(), values))
 }
 
 unsafe fn dn_mat_set_values(
     dn_mat_descr: cusparseDnMatDescr_t,
     values: *mut ::std::os::raw::c_void,
 ) -> cusparseStatus_t {
-    to_cuda(rocsparse_dnmat_set_values(
-        dn_mat_descr.cast(),
-        values,
-    ))
+    to_cuda(rocsparse_dnmat_set_values(dn_mat_descr.cast(), values))
 }
 
 unsafe fn dn_mat_set_strided_batch(

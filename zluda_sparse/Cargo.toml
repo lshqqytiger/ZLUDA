@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 [dependencies]
 rocsparse-sys = { path = "../rocsparse-sys" }
 hip_common = { path = "../hip_common" }
-hip_runtime-sys = { path = "../hip_runtime-sys" }
+hip_runtime = { path = "../hip_runtime" }
 zluda_dark_api = { path = "../zluda_dark_api" }
 cuda_types = { path = "../cuda_types" }
 

@@ -12,7 +12,7 @@ path = "src/main.rs"
 comgr = { path = "../comgr" }
 hip_common = { path = "../hip_common" }
 hiprt-sys = { path = "../hiprt-sys" }
-hip_runtime-sys = { path = "../hip_runtime-sys" }
+hip_runtime = { path = "../hip_runtime" }
 ptx = { path = "../ptx" }
 argh = "0.1"
 libloading = "0.8"

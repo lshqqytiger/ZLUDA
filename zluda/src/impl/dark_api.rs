@@ -71,7 +71,7 @@ impl CudaDarkApi for CudaDarkApiZluda {
         dev: cuda_types::CUdevice,
         flags: c_uint,
     ) -> CUresult {
-        use hip_runtime_sys::*;
+        use hip_runtime::*;
         let hip_dev = FromCuda::from_cuda(dev);
         let mut active_dev = 0i32;
         let res = hipGetDevice(&mut active_dev as _).into_cuda();
@@ -92,7 +92,7 @@ impl CudaDarkApi for CudaDarkApiZluda {
     }
 
     unsafe extern "system" fn set_device(dev: cuda_types::CUdevice) -> CUresult {
-        use hip_runtime_sys::*;
+        use hip_runtime::*;
         hipSetDevice(FromCuda::from_cuda(dev)).into_cuda()
     }
 
@@ -353,7 +353,7 @@ impl CudaDarkApi for CudaDarkApiZluda {
     ) -> CUresult {
         use crate::hip_call_cuda;
         use hip_common::cuda;
-        use hip_runtime_sys::*;
+        use hip_runtime::*;
         unsafe fn zluda_check_impl(rt_version: u32, timestamp: u64) -> Result<u128, CUresult> {
             let mut device_count = 0i32;
             hip_call_cuda! { hipGetDeviceCount(&mut device_count as _) };

@@ -1,8 +1,7 @@
-use super::hipfix;
-use crate::hip_call_cuda;
+use crate::{hip_call_cuda, r#impl::hipfix};
 use cuda_types::*;
-use hip_runtime_sys::*;
-use std::{mem, ptr};
+use hip_runtime::*;
+use std::mem;
 
 // TODO: remove this when HIP starts handling NULL here gracefully
 pub(crate) unsafe fn set_address(
@@ -11,12 +10,12 @@ pub(crate) unsafe fn set_address(
     dptr: hipDeviceptr_t,
     bytes: usize,
 ) -> hipError_t {
-    if dptr.0 == ptr::null_mut() {
+    if dptr.0.is_null() {
         return hipUnbindTexture(tex_ref);
     }
     let mut unused = 0;
     hipTexRefSetAddress(
-        if byte_offset == ptr::null_mut() {
+        if byte_offset.is_null() {
             &mut unused
         } else {
             byte_offset
@@ -32,7 +31,7 @@ pub(crate) unsafe fn get_max_anisotropy(
     pmax_aniso: *mut i32,
     tex_ref: *mut textureReference,
 ) -> hipError_t {
-    if pmax_aniso == ptr::null_mut() || tex_ref == ptr::null_mut() {
+    if pmax_aniso.is_null() || tex_ref.is_null() {
         return hipError_t::hipErrorInvalidValue;
     }
     *pmax_aniso = (*tex_ref).maxAnisotropy as i32;
@@ -44,7 +43,7 @@ pub(crate) unsafe fn get_mipmap_filter_mode(
     pfm: *mut hipTextureFilterMode,
     tex_ref: *mut textureReference,
 ) -> hipError_t {
-    if pfm == ptr::null_mut() || tex_ref == ptr::null_mut() {
+    if pfm.is_null() || tex_ref.is_null() {
         return hipError_t::hipErrorInvalidValue;
     }
     *pfm = (*tex_ref).mipmapFilterMode;
@@ -56,7 +55,7 @@ pub(crate) unsafe fn get_mipmap_level_bias(
     pbias: *mut f32,
     tex_ref: *mut textureReference,
 ) -> hipError_t {
-    if pbias == ptr::null_mut() || tex_ref == ptr::null_mut() {
+    if pbias.is_null() || tex_ref.is_null() {
         return hipError_t::hipErrorInvalidValue;
     }
     *pbias = (*tex_ref).mipmapLevelBias;
@@ -69,10 +68,7 @@ pub(crate) unsafe fn get_mipmap_level_clamp(
     max_mipmap_level_clamp: *mut f32,
     tex_ref: *mut textureReference,
 ) -> hipError_t {
-    if min_mipmap_level_clamp == ptr::null_mut()
-        || max_mipmap_level_clamp == ptr::null_mut()
-        || tex_ref == ptr::null_mut()
-    {
+    if min_mipmap_level_clamp.is_null() || max_mipmap_level_clamp.is_null() || tex_ref.is_null() {
         return hipError_t::hipErrorInvalidValue;
     }
     *min_mipmap_level_clamp = (*tex_ref).minMipmapLevelClamp;
@@ -90,41 +86,41 @@ pub(crate) unsafe fn set_array(
     if (flags & !1u32) != 0 {
         return Err(CUresult::CUDA_ERROR_NOT_SUPPORTED);
     }
-    let array = hipfix::array::Array::from_cuda(array)?;
     let mut desc = mem::zeroed();
-    hip_call_cuda!(hipArrayGetDescriptor(&mut desc, array.to_hip()));
+    let array = hipfix::array::get(array);
+    hip_call_cuda!(hipArrayGetDescriptor(&mut desc, array));
     hip_call_cuda!(hipTexRefSetFormat(
         texref,
-        hipfix::array::get_broken_format_or_default(array.zluda_flag, desc.Format),
+        desc.Format,
         desc.NumChannels as i32,
     ));
-    hip_call_cuda!(hipTexRefSetArray(
-        texref,
-        array.to_hip(),
-        HIP_TRSA_OVERRIDE_FORMAT
-    ));
+    hip_call_cuda!(hipTexRefSetArray(texref, array, HIP_TRSA_OVERRIDE_FORMAT));
     Ok(())
 }
 
 unsafe fn reset(tex_ref: *mut textureReference) -> Result<(), CUresult> {
-    if tex_ref == ptr::null_mut() {
+    if tex_ref.is_null() {
         return Err(CUresult::CUDA_ERROR_INVALID_VALUE);
     }
     let mut res_desc = mem::zeroed();
-    hip_call_cuda!(hipGetTextureObjectResourceDesc(
+    hip_call_cuda!(unwrapped::hipGetTextureObjectResourceDesc(
         &mut res_desc,
         (*tex_ref).textureObject
     ));
     match res_desc.resType {
         hipResourceType::hipResourceTypeArray => {
             let array = res_desc.res.array.array;
-            if array != ptr::null_mut() {
-                hip_call_cuda!(hipTexRefSetArray(tex_ref, array, HIP_TRSA_OVERRIDE_FORMAT));
+            if !array.is_null() {
+                hip_call_cuda!(unwrapped::hipTexRefSetArray(
+                    tex_ref,
+                    array,
+                    HIP_TRSA_OVERRIDE_FORMAT
+                ));
             }
         }
         hipResourceType::hipResourceTypeLinear => {
             let linear = res_desc.res.linear;
-            if linear.devPtr != ptr::null_mut() && linear.sizeInBytes != 0 {
+            if !linear.devPtr.is_null() && linear.sizeInBytes != 0 {
                 let mut unused = 0usize;
                 hip_call_cuda!(hipTexRefSetAddress(
                     &mut unused,

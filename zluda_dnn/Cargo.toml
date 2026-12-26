@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 cuda_types = { path = "../cuda_types" }
 hip_common = { path = "../hip_common" }
 miopen-sys = { path = "../miopen-sys" }
-hip_runtime-sys = { path = "../hip_runtime-sys" }
+hip_runtime = { path = "../hip_runtime" }
 zluda_dark_api = { path = "../zluda_dark_api" }
 
 [package.metadata.zluda]

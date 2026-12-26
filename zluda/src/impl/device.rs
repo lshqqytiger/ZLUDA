@@ -1,11 +1,10 @@
 use super::context::{ContextInnerMutable, ContextVariant, PrimaryContextData};
 use super::{context, LiveCheck, GLOBAL_STATE};
-use crate::hip_call;
 use crate::r#impl::context::ContextData;
 use crate::{hip_call_cuda, r#impl::IntoCuda};
 use cuda_types::{CUdevice_attribute, CUdevprop, CUresult, CUuuid_st};
 use hip_common::CompilationMode;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use paste::paste;
 use std::{
     ffi::CString,

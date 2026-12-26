@@ -1,6 +1,6 @@
 use crate::{hip_call_cuda, r#impl::hipfix};
 use cuda_types::{CUarray, CUresult};
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use std::mem;
 
 pub(crate) unsafe fn set_array(
@@ -11,9 +11,8 @@ pub(crate) unsafe fn set_array(
     if array.is_null() {
         return Err(CUresult::CUDA_ERROR_INVALID_VALUE);
     }
-    let array = hipfix::array::Array::from_cuda(array)?;
-    let array = array.to_hip();
     let mut desc = mem::zeroed();
+    let array = hipfix::array::get(array);
     hip_call_cuda!(hipArrayGetDescriptor(&mut desc, array));
     hip_call_cuda!(hipTexRefSetFormat(
         surfref,

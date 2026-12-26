@@ -5,7 +5,7 @@ mod extra;
 pub use cudnn::*;
 
 use cuda_types::{CUresult, CUuuid};
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use miopen_sys::*;
 use std::{collections::VecDeque, mem, ptr, sync};
 

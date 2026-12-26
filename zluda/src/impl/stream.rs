@@ -1,7 +1,7 @@
 use super::{context, LiveCheck, ZludaObject};
 use crate::{hip_call_cuda, r#impl::hipfix};
 use cuda_types::{CUhostFn, CUresult};
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use std::{ffi::c_void, ptr};
 
 pub(crate) const CU_STREAM_NULL: *mut Stream = 0 as *mut _;

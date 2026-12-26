@@ -460,7 +460,7 @@ version = "0.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
- "rustc-hash 1.1.0",
+ "rustc-hash",
  "syn 3.0.10",
 ]
 
@@ -868,12 +868,12 @@ dependencies = [
  "const_format",
  "cuda_types",
  "goblin",
- "hip_runtime-sys",
+ "hip_runtime",
  "itertools 0.10.5",
  "libloading",
  "memchr",
  "rusqlite",
- "rustc-hash 1.1.0",
+ "rustc-hash",
  "sha2",
 ]
 
@@ -883,16 +883,18 @@ version = "0.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
- "rustc-hash 2.1.5",
+ "rustc-hash",
  "syn 3.0.10",
 ]
 
 [[package]]
-name = "hip_runtime-sys"
+name = "hip_runtime"
 version = "0.0.0"
 dependencies = [
  "hip_proc_macro",
+ "itertools 0.16.0",
  "libloading",
+ "rustc-hash",
  "winapi",
  "zluda_log",
 ]
@@ -985,6 +987,15 @@ name = "itertools"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285"
+dependencies = [
+ "either",
+]
+
+[[package]]
+name = "itertools"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
 dependencies = [
  "either",
 ]
@@ -1312,7 +1323,7 @@ dependencies = [
  "argh",
  "comgr",
  "hip_common",
- "hip_runtime-sys",
+ "hip_runtime",
  "hiprt-sys",
  "libloading",
  "ptx",
@@ -1336,7 +1347,7 @@ version = "0.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
- "rustc-hash 1.1.0",
+ "rustc-hash",
  "syn 1.0.109",
 ]
 
@@ -1530,7 +1541,7 @@ dependencies = [
  "either",
  "half",
  "hip_common",
- "hip_runtime-sys",
+ "hip_runtime",
  "hiprt-sys",
  "lalrpop",
  "lalrpop-util",
@@ -1538,7 +1549,7 @@ dependencies = [
  "num-traits",
  "paste",
  "regex",
- "rustc-hash 1.1.0",
+ "rustc-hash",
  "tempfile",
  "thiserror",
  "zluda_llvm",
@@ -1669,12 +1680,6 @@ dependencies = [
  "serde_json",
  "smallvec",
 ]
-
-[[package]]
-name = "rustc-hash"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
 
 [[package]]
 name = "rustc-hash"
@@ -2437,7 +2442,7 @@ dependencies = [
  "goblin",
  "half",
  "hip_common",
- "hip_runtime-sys",
+ "hip_runtime",
  "libc",
  "lz4-sys",
  "memchr",
@@ -2448,7 +2453,7 @@ dependencies = [
  "rand",
  "rand_chacha",
  "rusqlite",
- "rustc-hash 1.1.0",
+ "rustc-hash",
  "static_assertions",
  "vergen",
  "winapi",
@@ -2513,7 +2518,7 @@ version = "0.0.0"
 dependencies = [
  "cuda_types",
  "hip_common",
- "hip_runtime-sys",
+ "hip_runtime",
  "miopen-sys",
  "zluda_dark_api",
 ]
@@ -2537,7 +2542,7 @@ dependencies = [
  "rand",
  "rand_chacha",
  "regex",
- "rustc-hash 1.1.0",
+ "rustc-hash",
  "serde",
  "serde_derive",
  "serde_json",
@@ -2618,7 +2623,7 @@ dependencies = [
  "generic-array",
  "glam",
  "hip_common",
- "hip_runtime-sys",
+ "hip_runtime",
  "hiprt-sys",
  "libloading",
  "nougat",
@@ -2627,7 +2632,7 @@ dependencies = [
  "paste",
  "ptx",
  "rusqlite",
- "rustc-hash 1.1.0",
+ "rustc-hash",
  "serde",
  "serde_json",
  "serde_with",
@@ -2665,7 +2670,7 @@ version = "0.0.0"
 dependencies = [
  "cuda_types",
  "hip_common",
- "hip_runtime-sys",
+ "hip_runtime",
  "rocsparse-sys",
  "zluda_dark_api",
 ]

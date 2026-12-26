@@ -1,6 +1,6 @@
 use comgr::Comgr;
 use cuda_types::*;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use memoffset::offset_of;
 use static_assertions::assert_impl_one;
 use std::{
@@ -52,26 +52,13 @@ pub(crate) fn unimplemented() -> cuda_types::CUresult {
 }
 
 #[macro_export]
-macro_rules! hip_call {
-    ($expr:expr) => {
-        #[allow(unused_unsafe)]
-        {
-            let err = unsafe { $expr };
-            if err != hip_runtime_sys::hipError_t::hipSuccess {
-                return Result::Err(err);
-            }
-        }
-    };
-}
-
-#[macro_export]
 macro_rules! hip_call_cuda {
     ($expr:expr) => {
         #[allow(unused_unsafe)]
         {
             use crate::r#impl::IntoCuda;
             let err = unsafe { $expr };
-            if err != hip_runtime_sys::hipError_t::hipSuccess {
+            if err != hip_runtime::hipError_t::hipSuccess {
                 return Result::Err(err.into_cuda());
             }
         }
@@ -261,115 +248,53 @@ impl<From, Into: FromCuda<From>> FromCuda<*mut From> for *mut Into {}
 impl<From, Into: FromCuda<From>> FromCuda<*const From> for *const Into {}
 
 pub(crate) unsafe fn memcpy2d_from_cuda(this: &CUDA_MEMCPY2D) -> Result<hip_Memcpy2D, CUresult> {
-    let src_array = hipfix::array::memcpy_get_array_or_null(this.srcMemoryType, this.srcArray)?;
-    let dst_array = hipfix::array::memcpy_get_array_or_null(this.dstMemoryType, this.dstArray)?;
     Ok(hip_Memcpy2D {
         srcXInBytes: this.srcXInBytes,
         srcY: this.srcY,
         srcMemoryType: memory_type_from_cuda(this.srcMemoryType),
         srcHost: this.srcHost,
         srcDevice: FromCuda::from_cuda(this.srcDevice),
-        srcArray: src_array,
+        srcArray: hipfix::array::get(this.srcArray),
         srcPitch: this.srcPitch,
         dstXInBytes: this.dstXInBytes,
         dstY: this.dstY,
         dstMemoryType: memory_type_from_cuda(this.dstMemoryType),
         dstHost: this.dstHost,
         dstDevice: FromCuda::from_cuda(this.dstDevice),
-        dstArray: dst_array,
+        dstArray: hipfix::array::get(this.dstArray),
         dstPitch: this.dstPitch,
         WidthInBytes: this.WidthInBytes,
         Height: this.Height,
     })
 }
 
-#[macro_export]
-macro_rules! try_downcast {
-    ($expr:expr, $type_from:ty => $type_to:ty) => {{
-        {
-            let value = $expr;
-            if value <= (<$type_to>::MAX as $type_from) {
-                value as $type_to
-            } else {
-                return Err(CUresult::CUDA_ERROR_NOT_SUPPORTED);
-            }
-        }
-    }};
-}
-
 #[allow(non_snake_case)]
 pub(crate) unsafe fn memcpy3d_from_cuda(this: &CUDA_MEMCPY3D) -> Result<HIP_MEMCPY3D, CUresult> {
-    if HIP_RUNTIME.is_legacy() {
-        todo!()
-        /*let srcXInBytes = try_downcast!(this.srcXInBytes, usize => u32);
-        let srcY = try_downcast!(this.srcY, usize => u32);
-        let srcZ = try_downcast!(this.srcZ, usize => u32);
-        let srcLOD = try_downcast!(this.srcLOD, usize => u32);
-        let srcPitch = try_downcast!(this.srcPitch, usize => u32);
-        let srcHeight = try_downcast!(this.srcHeight, usize => u32);
-        let dstXInBytes = try_downcast!(this.dstXInBytes, usize => u32);
-        let dstY = try_downcast!(this.dstY, usize => u32);
-        let dstZ = try_downcast!(this.dstZ, usize => u32);
-        let dstLOD = try_downcast!(this.dstLOD, usize => u32);
-        let dstPitch = try_downcast!(this.dstPitch, usize => u32);
-        let dstHeight = try_downcast!(this.dstHeight, usize => u32);
-        let WidthInBytes = try_downcast!(this.WidthInBytes, usize => u32);
-        let Height = try_downcast!(this.Height, usize => u32);
-        let Depth = try_downcast!(this.Depth, usize => u32);
-        Ok(HIP_MEMCPY3D {
-            srcXInBytes,
-            srcY,
-            srcZ,
-            srcLOD,
-            srcMemoryType: memory_type_from_cuda(this.srcMemoryType),
-            srcHost: this.srcHost,
-            srcDevice: FromCuda::from_cuda(this.srcDevice),
-            srcArray: hipfix::array::get(this.srcArray),
-            srcPitch,
-            srcHeight,
-            dstXInBytes,
-            dstY,
-            dstZ,
-            dstLOD,
-            dstMemoryType: memory_type_from_cuda(this.dstMemoryType),
-            dstHost: this.dstHost,
-            dstDevice: FromCuda::from_cuda(this.dstDevice),
-            dstArray: hipfix::array::get(this.dstArray),
-            dstPitch,
-            dstHeight,
-            WidthInBytes,
-            Height,
-            Depth,
-        })*/
-    } else {
-        let src_array = hipfix::array::memcpy_get_array_or_null(this.srcMemoryType, this.srcArray)?;
-        let dst_array = hipfix::array::memcpy_get_array_or_null(this.dstMemoryType, this.dstArray)?;
-        Ok(HIP_MEMCPY3D {
-            srcXInBytes: this.srcXInBytes,
-            srcY: this.srcY,
-            srcZ: this.srcZ,
-            srcLOD: this.srcLOD,
-            srcMemoryType: memory_type_from_cuda(this.srcMemoryType),
-            srcHost: this.srcHost,
-            srcDevice: FromCuda::from_cuda(this.srcDevice),
-            srcArray: src_array,
-            srcPitch: this.srcPitch,
-            srcHeight: this.srcHeight,
-            dstXInBytes: this.dstXInBytes,
-            dstY: this.dstY,
-            dstZ: this.dstZ,
-            dstLOD: this.dstLOD,
-            dstMemoryType: memory_type_from_cuda(this.dstMemoryType),
-            dstHost: this.dstHost,
-            dstDevice: FromCuda::from_cuda(this.dstDevice),
-            dstArray: dst_array,
-            dstPitch: this.dstPitch,
-            dstHeight: this.dstHeight,
-            WidthInBytes: this.WidthInBytes,
-            Height: this.Height,
-            Depth: this.Depth,
-        })
-    }
+    Ok(HIP_MEMCPY3D {
+        srcXInBytes: this.srcXInBytes,
+        srcY: this.srcY,
+        srcZ: this.srcZ,
+        srcLOD: this.srcLOD,
+        srcMemoryType: memory_type_from_cuda(this.srcMemoryType),
+        srcHost: this.srcHost,
+        srcDevice: FromCuda::from_cuda(this.srcDevice),
+        srcArray: hipfix::array::get(this.srcArray),
+        srcPitch: this.srcPitch,
+        srcHeight: this.srcHeight,
+        dstXInBytes: this.dstXInBytes,
+        dstY: this.dstY,
+        dstZ: this.dstZ,
+        dstLOD: this.dstLOD,
+        dstMemoryType: memory_type_from_cuda(this.dstMemoryType),
+        dstHost: this.dstHost,
+        dstDevice: FromCuda::from_cuda(this.dstDevice),
+        dstArray: hipfix::array::get(this.dstArray),
+        dstPitch: this.dstPitch,
+        dstHeight: this.dstHeight,
+        WidthInBytes: this.WidthInBytes,
+        Height: this.Height,
+        Depth: this.Depth,
+    })
 }
 
 pub(crate) fn memory_type_from_cuda(this: CUmemorytype) -> hipMemoryType {

@@ -1,7 +1,7 @@
 use argh::FromArgs;
 use comgr::Comgr;
 use hip_common::CompilationMode;
-use hip_runtime_sys::*;
+use hip_runtime::*;
 use hiprt_sys::*;
 use ptx::ModuleParserExt;
 use std::borrow::Cow;
