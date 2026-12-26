@@ -30,8 +30,10 @@ pub(crate) unsafe fn create(
         }
         return Err(CUresult::CUDA_ERROR_UNKNOWN);
     }
-    let format_size = format_size((&*desc.res.array.array).Format)?;
-    let channels = (&*desc.res.array.array).NumChannels;
+    let mut array_desc = mem::zeroed();
+    hip_call_cuda!(hipArrayGetDescriptor(&mut array_desc, desc.res.array.array));
+    let format_size = format_size(array_desc.Format)?;
+    let channels = array_desc.NumChannels;
     let pixel_size = format_size * channels as usize;
     let shift_amount =
         (pixel_size.trailing_zeros() as usize) << (usize::BITS - IMAGE_RESERVED_TOP_BITS);
@@ -62,10 +64,11 @@ pub(crate) fn format_size(f: hipArray_Format) -> Result<usize, CUresult> {
 
 unsafe fn to_surface_desc(res_desc: CUDA_RESOURCE_DESC) -> Result<hipResourceDesc, CUresult> {
     let res_type = mem::transmute(res_desc.resType);
+    let array = hipfix::array::Array::from_cuda(res_desc.res.array.hArray)?;
     let res: hipResourceDesc__bindgen_ty_1 = match res_desc.resType {
         CUresourcetype::CU_RESOURCE_TYPE_ARRAY => hipResourceDesc__bindgen_ty_1 {
             array: hipResourceDesc__bindgen_ty_1__bindgen_ty_1 {
-                array: hipfix::array::get(res_desc.res.array.hArray),
+                array: array.to_hip(),
             },
         },
         _ => return Err(CUresult::CUDA_ERROR_NOT_SUPPORTED),

@@ -84,7 +84,7 @@ pub(crate) unsafe fn copy2d_async(
 ) -> Result<(), CUresult> {
     if let Some(copy) = copy.as_ref() {
         let hip_stream = stream::as_hip_stream(stream)?;
-        let copy = memcpy2d_from_cuda(copy);
+        let copy = memcpy2d_from_cuda(copy)?;
         hip_call_cuda!(hipMemcpyParam2DAsync(&copy, hip_stream));
         Ok(())
     } else {
@@ -105,21 +105,23 @@ pub(crate) unsafe fn copy3d_async(
     }
 }
 
-pub(crate) unsafe fn copy2d(copy: *const CUDA_MEMCPY2D) -> hipError_t {
+pub(crate) unsafe fn copy2d(copy: *const CUDA_MEMCPY2D) -> Result<(), CUresult> {
     if let Some(copy) = copy.as_ref() {
-        let copy = memcpy2d_from_cuda(copy);
-        hipMemcpyParam2D(&copy)
+        let copy = memcpy2d_from_cuda(copy)?;
+        hip_call_cuda!(hipMemcpyParam2D(&copy));
+        Ok(())
     } else {
-        hipError_t::hipErrorInvalidValue
+        Err(CUresult::CUDA_ERROR_INVALID_VALUE)
     }
 }
 
-pub(crate) unsafe fn copy2d_unaligned(copy: *const CUDA_MEMCPY2D) -> hipError_t {
+pub(crate) unsafe fn copy2d_unaligned(copy: *const CUDA_MEMCPY2D) -> Result<(), CUresult> {
     if let Some(copy) = copy.as_ref() {
-        let copy = memcpy2d_from_cuda(copy);
-        hipDrvMemcpy2DUnaligned(&copy)
+        let copy = memcpy2d_from_cuda(copy)?;
+        hip_call_cuda!(hipDrvMemcpy2DUnaligned(&copy));
+        Ok(())
     } else {
-        hipError_t::hipErrorInvalidValue
+        Err(CUresult::CUDA_ERROR_INVALID_VALUE)
     }
 }
 

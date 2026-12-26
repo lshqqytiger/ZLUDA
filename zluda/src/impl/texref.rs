@@ -90,18 +90,20 @@ pub(crate) unsafe fn set_array(
     if (flags & !1u32) != 0 {
         return Err(CUresult::CUDA_ERROR_NOT_SUPPORTED);
     }
-    let array = hipfix::array::get(array);
-    if let Some(array) = array.as_ref() {
-        hip_call_cuda!(hipTexRefSetFormat(
-            texref,
-            hipfix::get_broken_format(array).unwrap_or(array.Format),
-            array.NumChannels as i32,
-        ));
-        hip_call_cuda!(hipTexRefSetArray(texref, array, HIP_TRSA_OVERRIDE_FORMAT));
-        Ok(())
-    } else {
-        Err(CUresult::CUDA_ERROR_INVALID_VALUE)
-    }
+    let array = hipfix::array::Array::from_cuda(array)?;
+    let mut desc = mem::zeroed();
+    hip_call_cuda!(hipArrayGetDescriptor(&mut desc, array.to_hip()));
+    hip_call_cuda!(hipTexRefSetFormat(
+        texref,
+        hipfix::array::get_broken_format_or_default(array.zluda_flag, desc.Format),
+        desc.NumChannels as i32,
+    ));
+    hip_call_cuda!(hipTexRefSetArray(
+        texref,
+        array.to_hip(),
+        HIP_TRSA_OVERRIDE_FORMAT
+    ));
+    Ok(())
 }
 
 unsafe fn reset(tex_ref: *mut textureReference) -> Result<(), CUresult> {

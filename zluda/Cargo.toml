@@ -8,7 +8,6 @@ edition = "2021"
 name = "zluda"
 
 [features]
-legacy = ["comgr/legacy", "hip_common/legacy", "hip_runtime-sys/legacy", "ptx/legacy", "zluda_dark_api/legacy"]
 nightly = []
 
 [dependencies]

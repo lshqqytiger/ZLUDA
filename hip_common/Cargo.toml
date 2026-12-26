@@ -6,9 +6,6 @@ edition = "2018"
 
 [lib]
 
-[features]
-legacy = ["hip_runtime-sys/legacy"]
-
 [dependencies]
 const_format = "0.2.30"
 hip_runtime-sys = { path = "../hip_runtime-sys" }

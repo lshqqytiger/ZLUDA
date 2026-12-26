@@ -6,7 +6,7 @@ use std::{
 use cuda_types::*;
 use hip_runtime_sys::{
     hipDeviceptr_t, hipError_t, hipMemGetAddressRange, hipMemoryType, hipPointerGetAttributes,
-    hipPointer_attribute,
+    hipPointer_attribute, HIP_RUNTIME,
 };
 
 use crate::{hip_call_cuda, r#impl::IntoCuda};
@@ -24,13 +24,11 @@ pub(crate) unsafe fn get_attribute(
     // TODO: implement HIP_POINTER_ATTRIBUTE_CONTEXT
     match attribute {
         hipPointer_attribute::HIP_POINTER_ATTRIBUTE_MEMORY_TYPE => {
-            #[cfg(feature = "legacy")]
-            {
-                *(data as *mut _) = memory_type(attribs.__bindgen_anon_1.memoryType)
-                    .map_err(IntoCuda::into_cuda)?;
-            }
-            #[cfg(not(feature = "legacy"))]
-            {
+            if HIP_RUNTIME.is_legacy() {
+                todo!();
+                /* *(data as *mut _) = memory_type(attribs.__bindgen_anon_1.memoryType)
+                .map_err(IntoCuda::into_cuda)?;*/
+            } else {
                 *(data as *mut _) = memory_type(attribs.type_).map_err(IntoCuda::into_cuda)?;
             }
             Ok(())

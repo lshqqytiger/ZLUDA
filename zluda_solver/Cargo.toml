@@ -1,6 +1,7 @@
 [package]
 name = "zluda_solver"
 version = "0.0.0"
+authors = ["Seunghoon Lee <op@lsh.sh>"]
 edition = "2024"
 
 [lib]

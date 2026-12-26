@@ -33,6 +33,10 @@ impl Logger {
         Self(env.any(|s| s == component))
     }
 
+    pub fn hip() -> Logger {
+        Self::initialize("hip")
+    }
+
     pub fn zluda() -> Logger {
         Self::initialize("zluda")
     }

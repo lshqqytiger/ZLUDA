@@ -13,6 +13,7 @@ members = [
     "ext/llvm-sys.rs",
     "hip_common",
     "hip_runtime-sys",
+    "hip_proc_macro",
     "hipblaslt-sys",
     "hipfft-sys",
     "hiprt-sys",

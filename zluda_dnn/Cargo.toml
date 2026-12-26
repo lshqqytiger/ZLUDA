@@ -8,9 +8,6 @@ edition = "2021"
 name = "cudnn"
 crate-type = ["cdylib"]
 
-[features]
-legacy = ["hip_runtime-sys/legacy"]
-
 [dependencies]
 cuda_types = { path = "../cuda_types" }
 hip_common = { path = "../hip_common" }

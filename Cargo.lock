@@ -460,7 +460,7 @@ version = "0.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
- "rustc-hash",
+ "rustc-hash 1.1.0",
  "syn 3.0.10",
 ]
 
@@ -884,15 +884,28 @@ dependencies = [
  "libloading",
  "memchr",
  "rusqlite",
- "rustc-hash",
+ "rustc-hash 1.1.0",
  "sha2",
+]
+
+[[package]]
+name = "hip_proc_macro"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "rustc-hash 2.1.5",
+ "syn 3.0.10",
 ]
 
 [[package]]
 name = "hip_runtime-sys"
 version = "0.0.0"
 dependencies = [
- "rustc-hash",
+ "hip_proc_macro",
+ "libloading",
+ "winapi",
+ "zluda_log",
 ]
 
 [[package]]
@@ -1356,7 +1369,7 @@ version = "0.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
- "rustc-hash",
+ "rustc-hash 1.1.0",
  "syn 1.0.109",
 ]
 
@@ -1567,7 +1580,7 @@ dependencies = [
  "num-traits",
  "paste",
  "regex",
- "rustc-hash",
+ "rustc-hash 1.1.0",
  "tempfile",
  "thiserror",
  "zluda_llvm",
@@ -1704,6 +1717,12 @@ name = "rustc-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
+
+[[package]]
+name = "rustc-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rustix"
@@ -2481,7 +2500,7 @@ dependencies = [
  "rand",
  "rand_chacha",
  "rusqlite",
- "rustc-hash",
+ "rustc-hash 1.1.0",
  "static_assertions",
  "tempfile",
  "vergen",
@@ -2571,7 +2590,7 @@ dependencies = [
  "rand",
  "rand_chacha",
  "regex",
- "rustc-hash",
+ "rustc-hash 1.1.0",
  "serde",
  "serde_derive",
  "serde_json",
@@ -2661,7 +2680,7 @@ dependencies = [
  "paste",
  "ptx",
  "rusqlite",
- "rustc-hash",
+ "rustc-hash 1.1.0",
  "serde",
  "serde_json",
  "serde_with",

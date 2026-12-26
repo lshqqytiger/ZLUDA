@@ -8,9 +8,6 @@ edition = "2018"
 name = "cufft"
 crate-type = ["cdylib"]
 
-[features]
-legacy = ["hip_common/legacy", "zluda_dark_api/legacy"]
-
 [dependencies]
 hipfft-sys = { path = "../hipfft-sys" }
 hip_common = { path = "../hip_common" }

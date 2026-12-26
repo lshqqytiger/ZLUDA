@@ -8,9 +8,6 @@ edition = "2018"
 name = "zoc"
 path = "src/main.rs"
 
-[features]
-legacy = ["comgr/legacy", "hip_common/legacy", "hip_runtime-sys/legacy", "ptx/legacy"]
-
 [dependencies]
 comgr = { path = "../comgr" }
 hip_common = { path = "../hip_common" }

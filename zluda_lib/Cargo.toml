@@ -9,7 +9,6 @@ name = "nvcuda"
 crate-type = ["cdylib"]
 
 [features]
-legacy = ["zluda/legacy"]
 nightly = ["zluda/nightly"]
 
 [dependencies]

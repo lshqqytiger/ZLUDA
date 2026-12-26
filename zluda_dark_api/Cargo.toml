@@ -6,9 +6,6 @@ edition = "2018"
 
 [lib]
 
-[features]
-legacy = ["hip_common/legacy"]
-
 [dependencies]
 cuda_types = { path = "../cuda_types" }
 hip_common = { path = "../hip_common" }

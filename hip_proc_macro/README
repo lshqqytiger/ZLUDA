@@ -1,0 +1,1 @@
+bindgen build/wrapper.h -o src/hip_runtime.rs --no-layout-tests --no-doc-comments --default-enum-style=newtype --allowlist-function "hip.*" --allowlist-type "hip.*" --no-derive-debug --must-use-type hipError_t --new-type-alias "^hipDeviceptr_t$" --allowlist-var "^hip.*$" -- -Iinclude

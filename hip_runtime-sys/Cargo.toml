@@ -1,14 +1,13 @@
 [package]
 name = "hip_runtime-sys"
 version = "0.0.0"
-authors = ["Andrzej Janik <vosen@vosen.pl>"]
-edition = "2018"
-links = "amdhip"
-
-[features]
-legacy = []
+authors = ["Seunghoon Lee <op@lsh.sh>"]
+edition = "2024"
 
 [lib]
 
 [dependencies]
-rustc-hash = "1.1"
+zluda_log = { path = "../zluda_log" }
+hip_proc_macro = { path = "../hip_proc_macro" }
+libloading = "0.8"
+winapi = "0.3.9"

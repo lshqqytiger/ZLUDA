@@ -4,9 +4,6 @@ version = "0.0.0"
 authors = ["Andrzej Janik <vosen@vosen.pl>"]
 edition = "2021"
 
-[features]
-legacy = ["hip_common/legacy"]
-
 [lib]
 
 [dependencies]

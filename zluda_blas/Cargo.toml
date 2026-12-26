@@ -8,9 +8,6 @@ edition = "2021"
 name = "cublas"
 crate-type = ["cdylib"]
 
-[features]
-legacy = ["hip_common/legacy", "zluda_dark_api/legacy"]
-
 [dependencies]
 rocblas-sys = { path = "../rocblas-sys" }
 rocsolver-sys = { path = "../rocsolver-sys" }

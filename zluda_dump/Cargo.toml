@@ -8,9 +8,6 @@ edition = "2018"
 name = "zluda_dump"
 crate-type = ["cdylib"]
 
-[features]
-legacy = ["hip_common/legacy", "ptx/legacy", "zluda_dark_api/legacy"]
-
 [dependencies]
 hip_common = { path = "../hip_common" }
 ptx = { path = "../ptx" }

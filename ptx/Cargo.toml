@@ -6,9 +6,6 @@ edition = "2021"
 
 [lib]
 
-[features]
-legacy = ["hip_common/legacy", "hip_runtime-sys/legacy", "comgr/legacy"]
-
 [dependencies]
 hip_common = { path = "../hip_common" }
 zluda_log = { path = "../zluda_log" }

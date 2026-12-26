@@ -49,7 +49,6 @@ impl Default for Subcommand {
     fn default() -> Self {
         Subcommand::Build(BuildCommand {
             release: false,
-            legacy: false,
             nightly: false,
         })
     }
@@ -62,10 +61,6 @@ struct BuildCommand {
     /// build artifacts in release mode, with optimizations
     #[argh(switch, short = 'r')]
     release: bool,
-
-    /// build for ROCm 5 (Windows only)
-    #[argh(switch)]
-    legacy: bool,
 
     /// enable unstable features
     #[argh(switch)]
@@ -80,26 +75,18 @@ struct ZipCommand {
     #[argh(switch, short = 'r')]
     #[allow(dead_code)]
     release: bool,
-
-    /// use artifacts for ROCm 5 (Windows only)
-    #[argh(switch)]
-    legacy: bool,
 }
 
 fn main() -> Result<(), DynError> {
     let args: Arguments = argh::from_env();
     std::process::exit(match args.command {
-        Subcommand::Build(BuildCommand {
-            release,
-            legacy,
-            nightly,
-        }) => build(!release, legacy, nightly)?,
-        Subcommand::Zip(ZipCommand { release, legacy }) => build_and_zip(!release, legacy),
+        Subcommand::Build(BuildCommand { release, nightly }) => build(!release, nightly)?,
+        Subcommand::Zip(ZipCommand { release }) => build_and_zip(!release),
     })
 }
 
-fn build_and_zip(is_debug: bool, legacy: bool) -> i32 {
-    let workspace = build_impl(is_debug, legacy, false).unwrap();
+fn build_and_zip(is_debug: bool) -> i32 {
+    let workspace = build_impl(is_debug, false).unwrap();
     os::zip(workspace)
 }
 
@@ -121,8 +108,6 @@ struct Project {
     windows_nightly: bool,
     #[serde(default)]
     windows_only: bool,
-    #[serde(default)]
-    windows_legacy_unavailable: bool,
     #[serde(default)]
     debug_only: bool,
     #[serde(default)]
@@ -154,7 +139,7 @@ struct Workspace {
 }
 
 impl Workspace {
-    fn open(is_debug: bool, legacy: bool, nightly: bool) -> Result<Self, DynError> {
+    fn open(is_debug: bool, nightly: bool) -> Result<Self, DynError> {
         let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
         let project_root = Self::project_root()?;
         let mut cmd = cargo_metadata::MetadataCommand::new();
@@ -164,7 +149,7 @@ impl Workspace {
             .packages
             .into_iter()
             .filter_map(Project::new)
-            .filter(|p| !p.skip_build(is_debug, legacy, nightly))
+            .filter(|p| !p.skip_build(is_debug, nightly))
             .collect::<Vec<_>>();
         let mut target_directory = cargo_metadata.target_directory;
         target_directory.push(if is_debug { "debug" } else { "release" });
@@ -210,14 +195,11 @@ impl Project {
         Some(project)
     }
 
-    fn skip_build(&self, is_debug: bool, legacy: bool, nightly: bool) -> bool {
+    fn skip_build(&self, is_debug: bool, nightly: bool) -> bool {
         if self.broken {
             return true;
         }
         if !cfg!(windows) && self.windows_only {
-            return true;
-        }
-        if cfg!(windows) && legacy && self.windows_legacy_unavailable {
             return true;
         }
         if !is_debug && self.debug_only {
@@ -230,12 +212,12 @@ impl Project {
     }
 }
 
-fn build(is_debug: bool, legacy: bool, nightly: bool) -> Result<i32, DynError> {
-    build_impl(is_debug, legacy, nightly)?;
+fn build(is_debug: bool, nightly: bool) -> Result<i32, DynError> {
+    build_impl(is_debug, nightly)?;
     Ok(0)
 }
 
-fn discover_hip_path(legacy: bool) -> Option<String> {
+fn discover_hip_path() -> Option<String> {
     if let Ok(output) = Command::new("rocm-sdk").arg("path").arg("--root").output() {
         let output = String::from_utf8_lossy(&output.stdout).trim().to_string();
         if !output.is_empty() {
@@ -245,25 +227,21 @@ fn discover_hip_path(legacy: bool) -> Option<String> {
     if let Ok(hip_path) = env::var("HIP_PATH") {
         return Some(hip_path);
     }
-    if legacy {
-        if let Ok(hip_path) = env::var("HIP_PATH_57").or_else(|_| env::var("HIP_PATH_55")) {
-            return Some(hip_path);
-        }
-    } else {
-        if let Ok(hip_path) = env::var("HIP_PATH_72")
-            .or_else(|_| env::var("HIP_PATH_71"))
-            .or_else(|_| env::var("HIP_PATH_64"))
-            .or_else(|_| env::var("HIP_PATH_62"))
-            .or_else(|_| env::var("HIP_PATH_61"))
-        {
-            return Some(hip_path);
-        }
+    if let Ok(hip_path) = env::var("HIP_PATH_72")
+        .or_else(|_| env::var("HIP_PATH_71"))
+        .or_else(|_| env::var("HIP_PATH_64"))
+        .or_else(|_| env::var("HIP_PATH_62"))
+        .or_else(|_| env::var("HIP_PATH_61"))
+        .or_else(|_| env::var("HIP_PATH_57"))
+        .or_else(|_| env::var("HIP_PATH_55"))
+    {
+        return Some(hip_path);
     }
     None
 }
 
-fn build_impl(is_debug: bool, legacy: bool, nightly: bool) -> Result<Workspace, DynError> {
-    let workspace = Workspace::open(is_debug, legacy, nightly)?;
+fn build_impl(is_debug: bool, nightly: bool) -> Result<Workspace, DynError> {
+    let workspace = Workspace::open(is_debug, nightly)?;
     let mut command = workspace.cargo_command();
     command.arg("build");
     command.arg("--locked");
@@ -279,12 +257,7 @@ fn build_impl(is_debug: bool, legacy: bool, nightly: bool) -> Result<Workspace, 
 
     let mut features = Vec::new();
     if cfg!(windows) {
-        // Should we allow ROCm 5 for Linux?
-        if legacy {
-            features.push("legacy");
-        }
-
-        if let Some(hip_path) = discover_hip_path(legacy) {
+        if let Some(hip_path) = discover_hip_path() {
             env::set_var("HIP_PATH", hip_path);
         } else {
             return Err(

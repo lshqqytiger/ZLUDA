@@ -8,9 +8,6 @@ edition = "2018"
 name = "cusparse"
 crate-type = ["cdylib"]
 
-[features]
-legacy = ["hip_common/legacy", "hip_runtime-sys/legacy", "zluda_dark_api/legacy"]
-
 [dependencies]
 rocsparse-sys = { path = "../rocsparse-sys" }
 hip_common = { path = "../hip_common" }
