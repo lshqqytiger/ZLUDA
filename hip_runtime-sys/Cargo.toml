@@ -6,7 +6,7 @@ edition = "2018"
 links = "amdhip"
 
 [features]
-rocm5 = []
+legacy = []
 
 [lib]
 

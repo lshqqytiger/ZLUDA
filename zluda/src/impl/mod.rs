@@ -294,7 +294,7 @@ macro_rules! try_downcast {
 
 #[allow(non_snake_case)]
 pub(crate) fn memcpy3d_from_cuda(this: &CUDA_MEMCPY3D) -> Result<HIP_MEMCPY3D, CUresult> {
-    #[cfg(feature = "rocm5")]
+    #[cfg(feature = "legacy")]
     {
         let srcXInBytes = try_downcast!(this.srcXInBytes, usize => u32);
         let srcY = try_downcast!(this.srcY, usize => u32);
@@ -338,7 +338,7 @@ pub(crate) fn memcpy3d_from_cuda(this: &CUDA_MEMCPY3D) -> Result<HIP_MEMCPY3D, C
         })
     }
 
-    #[cfg(not(feature = "rocm5"))]
+    #[cfg(not(feature = "legacy"))]
     Ok(HIP_MEMCPY3D {
         srcXInBytes: this.srcXInBytes,
         srcY: this.srcY,

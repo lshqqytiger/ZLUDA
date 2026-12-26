@@ -7,7 +7,7 @@ edition = "2018"
 [lib]
 
 [features]
-rocm5 = ["hip_runtime-sys/rocm5"]
+legacy = ["hip_runtime-sys/legacy"]
 
 [dependencies]
 const_format = "0.2.30"

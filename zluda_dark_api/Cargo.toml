@@ -7,7 +7,7 @@ edition = "2018"
 [lib]
 
 [features]
-rocm5 = ["hip_common/rocm5"]
+legacy = ["hip_common/legacy"]
 
 [dependencies]
 cuda_types = { path = "../cuda_types" }

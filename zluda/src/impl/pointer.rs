@@ -24,15 +24,14 @@ pub(crate) unsafe fn get_attribute(
     // TODO: implement HIP_POINTER_ATTRIBUTE_CONTEXT
     match attribute {
         hipPointer_attribute::HIP_POINTER_ATTRIBUTE_MEMORY_TYPE => {
-            #[cfg(feature = "rocm5")]
+            #[cfg(feature = "legacy")]
             {
-                *(data as *mut _) =
-                    memory_type(attribs.__bindgen_anon_1.memoryType).map_err(IntoCuda::into_cuda)?;
+                *(data as *mut _) = memory_type(attribs.__bindgen_anon_1.memoryType)
+                    .map_err(IntoCuda::into_cuda)?;
             }
-            #[cfg(not(feature = "rocm5"))]
+            #[cfg(not(feature = "legacy"))]
             {
-                *(data as *mut _) =
-                    memory_type(attribs.type_).map_err(IntoCuda::into_cuda)?;
+                *(data as *mut _) = memory_type(attribs.type_).map_err(IntoCuda::into_cuda)?;
             }
             Ok(())
         }

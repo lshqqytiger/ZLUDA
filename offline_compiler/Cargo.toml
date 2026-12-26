@@ -9,7 +9,7 @@ name = "zoc"
 path = "src/main.rs"
 
 [features]
-rocm5 = ["comgr/rocm5", "hip_common/rocm5", "hip_runtime-sys/rocm5", "ptx/rocm5"]
+legacy = ["comgr/legacy", "hip_common/legacy", "hip_runtime-sys/legacy", "ptx/legacy"]
 
 [dependencies]
 comgr = { path = "../comgr" }

@@ -5,7 +5,7 @@ authors = ["Andrzej Janik <vosen@vosen.pl>"]
 edition = "2021"
 
 [features]
-rocm5 = ["hip_common/rocm5"]
+legacy = ["hip_common/legacy"]
 
 [lib]
 

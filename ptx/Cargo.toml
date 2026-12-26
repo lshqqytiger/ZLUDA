@@ -7,7 +7,7 @@ edition = "2021"
 [lib]
 
 [features]
-rocm5 = ["hip_common/rocm5", "hip_runtime-sys/rocm5", "comgr/rocm5"]
+legacy = ["hip_common/legacy", "hip_runtime-sys/legacy", "comgr/legacy"]
 
 [dependencies]
 hip_common = { path = "../hip_common" }
