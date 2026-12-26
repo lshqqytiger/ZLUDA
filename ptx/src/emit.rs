@@ -51,8 +51,43 @@ impl<'a> EmitContext<'a> {
         compilation_mode: CompilationMode,
     ) -> Self {
         let builder = unsafe { llvm::Builder::create(context.get()) };
-        let texref_underlying_type =
-            unsafe { LLVMStructCreateNamed(context.get(), TEXREF_UNDERLYING) };
+        let texref_underlying_type = unsafe {
+            let i32_type = LLVMInt32TypeInContext(context.get());
+            let float_type = LLVMFloatTypeInContext(context.get());
+            let channel_desc = LLVMStructCreateNamed(
+                context.get(),
+                b"struct.hipChannelFormatDesc\0".as_ptr().cast(),
+            );
+            let mut channel_fields = [i32_type; 5];
+            LLVMStructSetBody(channel_desc, channel_fields.as_mut_ptr(), 5, 0);
+
+            // Match textureReference in the embedded zluda_ptx_impl.bc.
+            // Initialized globals must be sized before COMGR links that module.
+            let texture_reference = LLVMStructCreateNamed(context.get(), TEXREF_UNDERLYING);
+            let mut fields = [
+                i32_type,
+                i32_type,
+                i32_type,
+                LLVMArrayType2(i32_type, 3),
+                channel_desc,
+                i32_type,
+                i32_type,
+                i32_type,
+                float_type,
+                float_type,
+                float_type,
+                LLVMPointerType(LLVMInt8TypeInContext(context.get()), 0),
+                i32_type,
+                i32_type,
+            ];
+            LLVMStructSetBody(
+                texture_reference,
+                fields.as_mut_ptr(),
+                fields.len() as u32,
+                0,
+            );
+            texture_reference
+        };
         EmitContext {
             context,
             module,
