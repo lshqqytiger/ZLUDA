@@ -235,6 +235,33 @@ fn build(is_debug: bool, legacy: bool, nightly: bool) -> Result<i32, DynError> {
     Ok(0)
 }
 
+fn discover_hip_path(legacy: bool) -> Option<String> {
+    if let Ok(output) = Command::new("rocm-sdk").arg("path").arg("--root").output() {
+        let output = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if !output.is_empty() {
+            return Some(output);
+        }
+    }
+    if let Ok(hip_path) = env::var("HIP_PATH") {
+        return Some(hip_path);
+    }
+    if legacy {
+        if let Ok(hip_path) = env::var("HIP_PATH_57").or_else(|_| env::var("HIP_PATH_55")) {
+            return Some(hip_path);
+        }
+    } else {
+        if let Ok(hip_path) = env::var("HIP_PATH_72")
+            .or_else(|_| env::var("HIP_PATH_71"))
+            .or_else(|_| env::var("HIP_PATH_64"))
+            .or_else(|_| env::var("HIP_PATH_62"))
+            .or_else(|_| env::var("HIP_PATH_61"))
+        {
+            return Some(hip_path);
+        }
+    }
+    None
+}
+
 fn build_impl(is_debug: bool, legacy: bool, nightly: bool) -> Result<Workspace, DynError> {
     let workspace = Workspace::open(is_debug, legacy, nightly)?;
     let mut command = workspace.cargo_command();
@@ -257,22 +284,12 @@ fn build_impl(is_debug: bool, legacy: bool, nightly: bool) -> Result<Workspace, 
             features.push("legacy");
         }
 
-        if env::var("HIP_PATH").is_err() {
-            let hip_path = if legacy {
-                env::var("HIP_PATH_57").or_else(|_| env::var("HIP_PATH_55"))
-            } else {
-                env::var("HIP_PATH_71")
-                    .or_else(|_| env::var("HIP_PATH_64"))
-                    .or_else(|_| env::var("HIP_PATH_62"))
-                    .or_else(|_| env::var("HIP_PATH_61"))
-            };
-            if let Ok(hip_path) = hip_path {
-                env::set_var("HIP_PATH", hip_path);
-            } else {
-                return Err(
-                    "Could not find HIP SDK installed. Please check if HIP_PATH is set.".into(),
-                );
-            }
+        if let Some(hip_path) = discover_hip_path(legacy) {
+            env::set_var("HIP_PATH", hip_path);
+        } else {
+            return Err(
+                "Could not find HIP SDK installed. Please check if HIP_PATH is set.".into(),
+            );
         }
 
         if nightly {
