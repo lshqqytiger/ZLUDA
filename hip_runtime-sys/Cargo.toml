@@ -10,4 +10,6 @@ edition = "2024"
 zluda_log = { path = "../zluda_log" }
 hip_proc_macro = { path = "../hip_proc_macro" }
 libloading = "0.8"
-winapi = "0.3.9"
+
+[target.'cfg(windows)'.dependencies]
+winapi = { version= "0.3.9", features = ["libloaderapi", "std"] }
