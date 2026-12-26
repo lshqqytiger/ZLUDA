@@ -432,6 +432,10 @@ impl CudaDarkApi for CudaDarkApiZluda {
         CUresult::CUDA_SUCCESS
     }
 
+    unsafe extern "system" fn is_context_supported() -> bool {
+        false
+    }
+
     #[cfg(not(windows))]
     unsafe extern "system" fn load_hybrid_runtime(
         _name: *const c_char,

@@ -369,7 +369,7 @@ dark_api_table!(
         ) -> CUresult
     },
     [0x26, 0x3e, 0x88, 0x60, 0x7c, 0xd2, 0x61, 0x43, 0x92, 0xf6, 0xbb, 0xd5, 0x00, 0x6d, 0xfa, 0x7e]
-    => CONTEXT_WRAPPER [3] {
+    => CONTEXT_WRAPPER [17] {
         0 => SIZE_OF,
         // This function is present at least from 12.3 and the pseudocode is:
         //   let ctx = get_current_if_null(ctx);
@@ -390,6 +390,11 @@ dark_api_table!(
             ctx: CUcontext,
             wrapped: *mut u32,
             unwrapped_ctx: *mut CUcontext
+        ) -> CUresult,
+        // different context-handling path is selected
+        // if true is returned
+        3 => is_context_supported() -> bool
+    },
     // This dark api is present at least from 13.2 on Windows
     [0xdd, 0x9e, 0x98, 0xa4, 0xf4, 0x10, 0x48, 0x44, 0x99, 0xb0, 0xe2, 0xae, 0xb7, 0xb4, 0x32, 0xb5]
     => HYBRID_RUNTIME [3] {
