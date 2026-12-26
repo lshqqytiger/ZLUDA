@@ -162,17 +162,25 @@ pub(crate) unsafe fn get_attribute(
         | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_IPC_EVENT_SUPPORTED
         | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_CLUSTER_LAUNCH
         | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_UNIFIED_FUNCTION_POINTERS
+        | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_NUMA_CONFIG
+        | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_MPS_ENABLED
+        | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_HOST_NUMA_ID
+        | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_HOST_NUMA_MULTINODE_IPC_SUPPORTED
         // Possibly true, used by llama.cpp
         | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_VIRTUAL_MEMORY_MANAGEMENT_SUPPORTED => {
             *pi = 0;
             return Ok(());
         }
-        | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_SINGLE_TO_DOUBLE_PRECISION_PERF_RATIO => {
+        CUdevice_attribute::CU_DEVICE_ATTRIBUTE_NUMA_ID => {
+            *pi = -1;
+            return Ok(());
+        }
+        CUdevice_attribute::CU_DEVICE_ATTRIBUTE_SINGLE_TO_DOUBLE_PRECISION_PERF_RATIO => {
             // true for most navi1 and navi2 cards
             *pi = 16;
             return Ok(());
         }
-        | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_MAX_BLOCKS_PER_MULTIPROCESSOR => {
+        CUdevice_attribute::CU_DEVICE_ATTRIBUTE_MAX_BLOCKS_PER_MULTIPROCESSOR => {
             // in practical terms max group size = max blocks * warp size
             let mut prop = mem::zeroed();
             hip_call_cuda! { hipGetDeviceProperties!(&mut prop, dev) };
@@ -267,6 +275,12 @@ pub(crate) unsafe fn get_attribute(
         | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_MAXIMUM_SURFACE2D_LAYERED_LAYERS => {
             // 2048 for RTX 3080 Ti
             *pi = 0x800;
+            return Ok(());
+        }
+        CUdevice_attribute::CU_DEVICE_ATTRIBUTE_GPU_PCI_DEVICE_ID
+        | CUdevice_attribute::CU_DEVICE_ATTRIBUTE_GPU_PCI_SUBSYSTEM_ID => {
+            // 0x10DE = NVIDIA
+            *pi = 0x000010DE;
             return Ok(());
         }
         // linear sizes
