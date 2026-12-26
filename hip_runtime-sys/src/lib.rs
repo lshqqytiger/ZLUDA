@@ -1,6 +1,6 @@
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types)]
 use hip_proc_macro::{hip_function_declarations, hip_nonfunction_declarations, hip_runtime_api};
-use std::{env, ffi, process::Command, sync};
+use std::{ffi, sync};
 use zluda_log::Logger;
 
 static LOGGER: sync::LazyLock<Logger> = sync::LazyLock::new(|| Logger::hip());
@@ -8,7 +8,13 @@ pub static HIP_RUNTIME: sync::LazyLock<HipRuntime> = sync::LazyLock::new(|| HipR
 
 #[cfg(windows)]
 fn discover_hip_path() -> Option<String> {
-    if let Ok(output) = Command::new("rocm-sdk").arg("path").arg("--root").output() {
+    use std::{env, process};
+
+    if let Ok(output) = process::Command::new("rocm-sdk")
+        .arg("path")
+        .arg("--root")
+        .output()
+    {
         let output = String::from_utf8_lossy(&output.stdout).trim().to_string();
         if !output.is_empty() {
             return Some(output);
