@@ -7,7 +7,7 @@ resolver = "2"
 members = [
     "atiadlxx-sys",
     "comgr",
-    "cuda_base",
+    "cuda_proc_macro",
     "cuda_types",
     "ext/detours-sys",
     "ext/llvm-sys.rs",

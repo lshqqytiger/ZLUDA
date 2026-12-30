@@ -455,7 +455,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cuda_base"
+name = "cuda_proc_macro"
 version = "0.0.0"
 dependencies = [
  "proc-macro2",
@@ -468,7 +468,7 @@ dependencies = [
 name = "cuda_types"
 version = "0.0.0"
 dependencies = [
- "cuda_base",
+ "cuda_proc_macro",
 ]
 
 [[package]]
@@ -1554,7 +1554,7 @@ dependencies = [
  "bit-vec 0.6.3",
  "comgr",
  "cpp_demangle",
- "cuda_base",
+ "cuda_proc_macro",
  "cuda_types",
  "either",
  "half",
@@ -2462,7 +2462,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "comgr",
- "cuda_base",
+ "cuda_proc_macro",
  "cuda_types",
  "dirs",
  "gag",
@@ -2557,7 +2557,7 @@ name = "zluda_dump"
 version = "0.0.0"
 dependencies = [
  "crossbeam-channel",
- "cuda_base",
+ "cuda_proc_macro",
  "cuda_types",
  "detours-sys",
  "dynasm",

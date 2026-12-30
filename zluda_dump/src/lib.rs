@@ -59,7 +59,7 @@ macro_rules! extern_redirect_with_post {
     };
 }
 
-use cuda_base::cuda_function_declarations;
+use cuda_proc_macro::cuda_function_declarations;
 cuda_function_declarations!(
     cuda_types,
     extern_redirect,

@@ -5,7 +5,7 @@ use std::{
     mem, ptr, slice,
 };
 
-use cuda_base::cuda_derive_display_trait;
+use cuda_proc_macro::cuda_derive_display_trait;
 
 pub(crate) trait CudaDisplay {
     fn write(

@@ -1,4 +1,4 @@
-use cuda_base::cuda_function_declarations;
+use cuda_proc_macro::cuda_function_declarations;
 
 use crate::r#impl::{FromCuda, IntoCuda};
 

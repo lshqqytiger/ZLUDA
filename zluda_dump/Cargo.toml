@@ -14,7 +14,7 @@ legacy = ["hip_common/legacy", "ptx/legacy", "zluda_dark_api/legacy"]
 [dependencies]
 hip_common = { path = "../hip_common" }
 ptx = { path = "../ptx" }
-cuda_base = { path = "../cuda_base" }
+cuda_proc_macro = { path = "../cuda_proc_macro" }
 cuda_types = { path = "../cuda_types" }
 zluda_dark_api = { path = "../zluda_dark_api" }
 crossbeam-channel = "0.5.4"

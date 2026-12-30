@@ -1,4 +1,4 @@
-use cuda_base::cuda_type_declarations;
+use cuda_proc_macro::cuda_type_declarations;
 
 cuda_type_declarations!();
 

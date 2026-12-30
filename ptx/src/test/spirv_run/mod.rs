@@ -779,5 +779,5 @@ macro_rules! emit_cuda_fn_table {
     };
 }
 
-use cuda_base::cuda_function_declarations;
+use cuda_proc_macro::cuda_function_declarations;
 cuda_function_declarations!(cuda_types, emit_cuda_fn_table, emit_cuda_fn_table, []);

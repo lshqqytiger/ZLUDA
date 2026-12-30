@@ -31,7 +31,7 @@ version = "0.22"
 features = ["lexer"]
 
 [dev-dependencies]
-cuda_base = { path = "../cuda_base" }
+cuda_proc_macro = { path = "../cuda_proc_macro" }
 cuda_types = { path = "../cuda_types" }
 hip_runtime-sys = { path = "../hip_runtime-sys" }
 hiprt-sys = { path = "../hiprt-sys" }

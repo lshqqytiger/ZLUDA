@@ -1,5 +1,5 @@
 #![allow(non_snake_case)]
-use cuda_base::cuda_function_declarations;
+use cuda_proc_macro::cuda_function_declarations;
 use std::ffi::c_void;
 
 macro_rules! unimplemented_cuda_fn {
@@ -97,8 +97,8 @@ mod os {
 
 #[cfg(not(windows))]
 mod os {
-    use std::ffi::c_void;
     use libc;
+    use std::ffi::c_void;
     use std::ffi::CStr;
 
     #[cfg(test)]
