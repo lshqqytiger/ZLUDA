@@ -219,6 +219,8 @@ cuda_function_declarations!(
         cuGraphicsUnregisterResource,
         cuLinkAddData_v2,
         cuLinkComplete,
+        cuProfilerStart,
+        cuProfilerStop,
         cuLinkDestroy,
         cuLinkCreate_v2,
         cuMipmappedArrayCreate,
@@ -1727,6 +1729,18 @@ mod definitions {
         stateOut: *mut *mut link::LinkState,
     ) -> Result<(), CUresult> {
         link::create(numOptions, options, optionValues, stateOut)
+    }
+
+    // These two only tell an attached NVIDIA profiler when to collect data. None can be attached to
+    // ZLUDA, so there is nothing to do, and programs expect success: matrixMul of cuda-samples stops
+    // if it gets an error. See
+    // https://docs.nvidia.com/cuda/cuda-driver-api/group__CUDA__PROFILER.html
+    pub(crate) unsafe fn cuProfilerStart() -> Result<(), CUresult> {
+        Ok(())
+    }
+
+    pub(crate) unsafe fn cuProfilerStop() -> Result<(), CUresult> {
+        Ok(())
     }
 
     pub(crate) unsafe fn cuMipmappedArrayCreate(
