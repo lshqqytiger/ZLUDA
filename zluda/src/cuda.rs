@@ -684,7 +684,23 @@ mod definitions {
         bytesize: usize,
         flags: ::std::os::raw::c_uint,
     ) -> hipError_t {
-        hipHostMalloc(pp, bytesize, flags)
+        let result = hipHostMalloc(pp, bytesize, flags);
+        if result != hipError_t::hipErrorOutOfMemory {
+            return result;
+        }
+        // "Out of memory" can be false here. The default and mapped flags ask for coherent memory,
+        // which the CPU and the card can both use while a kernel runs. On Windows, HIP 5.7 does
+        // not offer it on cards older than gfx9, such as gfx803 (Polaris): see svmCapabilities_ in
+        // https://github.com/ROCm/clr/blob/rocm-5.7.1/rocclr/device/pal/paldevice.cpp#L565-L575
+        // It then reports "out of memory", even for 4 bytes.
+        //
+        // So ask again for non-coherent memory: the CPU may only see what a kernel wrote once that
+        // kernel has finished. If memory is really full, this fails too and the error stays the same.
+        hipHostMalloc(
+            pp,
+            bytesize,
+            (flags & !hipHostMallocMapped) | hipHostMallocNonCoherent,
+        )
     }
 
     pub(crate) unsafe fn cuMemHostRegister(
