@@ -29,6 +29,7 @@ pub(crate) unsafe fn copy_h_to_d_async(
     default_stream_per_thread: bool,
 ) -> Result<(), CUresult> {
     let hip_stream = hipfix::as_hip_stream_per_thread(stream, default_stream_per_thread)?;
+    stream::prepare_copy([src_host, ptr::null()], hip_stream)?;
     hip_call_cuda!(hipMemcpyHtoDAsync(
         dst_device,
         src_host as _,
@@ -46,6 +47,7 @@ pub(crate) unsafe fn copy_d_to_h_async(
     default_stream_per_thread: bool,
 ) -> Result<(), CUresult> {
     let hip_stream = hipfix::as_hip_stream_per_thread(stream, default_stream_per_thread)?;
+    stream::prepare_copy([dst_host, ptr::null()], hip_stream)?;
     hip_call_cuda!(hipMemcpyDtoHAsync(
         dst_host, src_device, byte_count, hip_stream
     ));
@@ -70,8 +72,31 @@ pub(crate) unsafe fn get_address_range(
     result
 }
 
+/// See `stream::prepare_copy`
+unsafe fn prepare_2d(copy: &CUDA_MEMCPY2D, stream: hipStream_t) -> Result<(), CUresult> {
+    stream::prepare_copy(
+        [
+            stream::address_of_side(copy.srcMemoryType, copy.srcHost, copy.srcDevice),
+            stream::address_of_side(copy.dstMemoryType, copy.dstHost, copy.dstDevice),
+        ],
+        stream,
+    )
+}
+
+/// See `stream::prepare_copy`
+unsafe fn prepare_3d(copy: &CUDA_MEMCPY3D, stream: hipStream_t) -> Result<(), CUresult> {
+    stream::prepare_copy(
+        [
+            stream::address_of_side(copy.srcMemoryType, copy.srcHost, copy.srcDevice),
+            stream::address_of_side(copy.dstMemoryType, copy.dstHost, copy.dstDevice),
+        ],
+        stream,
+    )
+}
+
 pub(crate) unsafe fn copy3d(copy: *const CUDA_MEMCPY3D) -> Result<(), CUresult> {
     if let Some(copy_desc) = copy.as_ref() {
+        prepare_3d(copy_desc, hipStreamNull)?;
         hipfix::array::copy3d(copy_desc)
     } else {
         Err(CUresult::CUDA_ERROR_INVALID_VALUE)
@@ -84,6 +109,7 @@ pub(crate) unsafe fn copy2d_async(
 ) -> Result<(), CUresult> {
     if let Some(copy) = copy.as_ref() {
         let hip_stream = stream::as_hip_stream(stream)?;
+        prepare_2d(copy, hip_stream)?;
         let copy = memcpy2d_from_cuda(copy)?;
         hip_call_cuda!(hipMemcpyParam2DAsync(&copy, hip_stream));
         Ok(())
@@ -98,6 +124,7 @@ pub(crate) unsafe fn copy3d_async(
 ) -> Result<(), CUresult> {
     if let Some(copy) = copy.as_ref() {
         let hip_stream = stream::as_hip_stream(stream)?;
+        prepare_3d(copy, hip_stream)?;
         hipfix::array::copy3d_async(hip_stream, copy)?;
         Ok(())
     } else {
@@ -107,6 +134,7 @@ pub(crate) unsafe fn copy3d_async(
 
 pub(crate) unsafe fn copy2d(copy: *const CUDA_MEMCPY2D) -> Result<(), CUresult> {
     if let Some(copy) = copy.as_ref() {
+        prepare_2d(copy, hipStreamNull)?;
         let copy = memcpy2d_from_cuda(copy)?;
         hip_call_cuda!(hipMemcpyParam2D(&copy));
         Ok(())
@@ -117,6 +145,7 @@ pub(crate) unsafe fn copy2d(copy: *const CUDA_MEMCPY2D) -> Result<(), CUresult> 
 
 pub(crate) unsafe fn copy2d_unaligned(copy: *const CUDA_MEMCPY2D) -> Result<(), CUresult> {
     if let Some(copy) = copy.as_ref() {
+        prepare_2d(copy, hipStreamNull)?;
         let copy = memcpy2d_from_cuda(copy)?;
         hip_call_cuda!(hipDrvMemcpy2DUnaligned(&copy));
         Ok(())
@@ -178,6 +207,7 @@ pub(crate) unsafe fn copy_async(
     default_stream_per_thread: bool,
 ) -> Result<(), CUresult> {
     let hip_stream = hipfix::as_hip_stream_per_thread(h_stream, default_stream_per_thread)?;
+    stream::prepare_copy([dst.0, src.0], hip_stream)?;
     hip_call_cuda!(hipMemcpyAsync(
         dst.0,
         src.0,
