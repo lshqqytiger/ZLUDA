@@ -744,16 +744,30 @@ mod definitions {
         dst: hipDeviceptr_t,
         src: hipDeviceptr_t,
         ByteCount: usize,
-    ) -> hipError_t {
-        hipMemcpy(dst.0, src.0, ByteCount, hipMemcpyKind::hipMemcpyDefault)
+    ) -> Result<(), CUresult> {
+        stream::prepare_copy([dst.0, src.0], hipStreamNull)?;
+        hip_call_cuda!(hipMemcpy(
+            dst.0,
+            src.0,
+            ByteCount,
+            hipMemcpyKind::hipMemcpyDefault
+        ));
+        Ok(())
     }
 
     pub(crate) unsafe fn cuMemcpy_ptds(
         dst: hipDeviceptr_t,
         src: hipDeviceptr_t,
         ByteCount: usize,
-    ) -> hipError_t {
-        hipMemcpy_spt(dst.0, src.0, ByteCount, hipMemcpyKind::hipMemcpyDefault)
+    ) -> Result<(), CUresult> {
+        stream::prepare_copy([dst.0, src.0], hipStreamPerThread)?;
+        hip_call_cuda!(hipMemcpy_spt(
+            dst.0,
+            src.0,
+            ByteCount,
+            hipMemcpyKind::hipMemcpyDefault
+        ));
+        Ok(())
     }
 
     pub(crate) unsafe fn cuMemcpyAsync(
@@ -778,42 +792,50 @@ mod definitions {
         dstDevice: hipDeviceptr_t,
         srcHost: *const ::std::os::raw::c_void,
         ByteCount: usize,
-    ) -> hipError_t {
-        hipMemcpyHtoD(dstDevice, srcHost as _, ByteCount)
+    ) -> Result<(), CUresult> {
+        stream::prepare_copy([std::ptr::null(), srcHost], hipStreamNull)?;
+        hip_call_cuda!(hipMemcpyHtoD(dstDevice, srcHost as _, ByteCount));
+        Ok(())
     }
 
     pub(crate) unsafe fn cuMemcpyHtoD_v2_ptds(
         dstDevice: hipDeviceptr_t,
         srcHost: *const ::std::os::raw::c_void,
         ByteCount: usize,
-    ) -> hipError_t {
-        hipMemcpy_spt(
+    ) -> Result<(), CUresult> {
+        stream::prepare_copy([std::ptr::null(), srcHost], hipStreamPerThread)?;
+        hip_call_cuda!(hipMemcpy_spt(
             dstDevice.0,
             srcHost,
             ByteCount,
             hipMemcpyKind::hipMemcpyHostToDevice,
-        )
+        ));
+        Ok(())
     }
 
     pub(crate) unsafe fn cuMemcpyDtoH_v2(
         dstHost: *mut ::std::os::raw::c_void,
         srcDevice: hipDeviceptr_t,
         ByteCount: usize,
-    ) -> hipError_t {
-        hipMemcpyDtoH(dstHost, srcDevice, ByteCount)
+    ) -> Result<(), CUresult> {
+        stream::prepare_copy([dstHost, std::ptr::null()], hipStreamNull)?;
+        hip_call_cuda!(hipMemcpyDtoH(dstHost, srcDevice, ByteCount));
+        Ok(())
     }
 
     pub(crate) unsafe fn cuMemcpyDtoH_v2_ptds(
         dstHost: *mut ::std::os::raw::c_void,
         srcDevice: hipDeviceptr_t,
         ByteCount: usize,
-    ) -> hipError_t {
-        hipMemcpy_spt(
+    ) -> Result<(), CUresult> {
+        stream::prepare_copy([dstHost, std::ptr::null()], hipStreamPerThread)?;
+        hip_call_cuda!(hipMemcpy_spt(
             dstHost,
             srcDevice.0,
             ByteCount,
             hipMemcpyKind::hipMemcpyDeviceToHost,
-        )
+        ));
+        Ok(())
     }
 
     pub(crate) unsafe fn cuMemcpyDtoD_v2(
@@ -1521,8 +1543,7 @@ mod definitions {
         stream: *mut stream::Stream,
     ) -> Result<(), CUresult> {
         let stream = stream::as_hip_stream(stream)?;
-        hip_call_cuda!(hipEventRecord(event, stream));
-        Ok(())
+        stream::record_event(event, stream)
     }
 
     pub(crate) unsafe fn cuEventRecord_ptsz(
@@ -1530,8 +1551,7 @@ mod definitions {
         stream: *mut stream::Stream,
     ) -> Result<(), CUresult> {
         let stream = hipfix::as_hip_stream_per_thread(stream, true)?;
-        hip_call_cuda!(hipEventRecord(event, stream));
-        Ok(())
+        stream::record_event(event, stream)
     }
 
     pub(crate) unsafe fn cuEventSynchronize(event: hipEvent_t) -> hipError_t {

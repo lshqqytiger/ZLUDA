@@ -1,8 +1,13 @@
 use super::{context, LiveCheck, ZludaObject};
 use crate::{hip_call_cuda, r#impl::hipfix};
-use cuda_types::{CUhostFn, CUresult};
+use cuda_types::{CUdeviceptr, CUhostFn, CUmemorytype, CUresult};
 use hip_runtime_sys::*;
-use std::{ffi::c_void, ptr};
+use std::{
+    collections::BTreeSet,
+    ffi::c_void,
+    ptr,
+    sync::{Mutex, MutexGuard},
+};
 
 pub(crate) const CU_STREAM_NULL: *mut Stream = 0 as *mut _;
 pub(crate) const CU_STREAM_LEGACY: *mut Stream = 1 as *mut _;
@@ -29,6 +34,7 @@ impl ZludaObject for StreamData {
             }
         }
         hip_call_cuda!(hipStreamDestroy(self.base));
+        streams_with_event()?.remove(&(self.base as usize));
         Ok(())
     }
 }
@@ -36,6 +42,79 @@ impl ZludaObject for StreamData {
 pub(crate) struct StreamData {
     pub(crate) base: hipStream_t,
     pub(crate) ctx: *mut context::Context,
+}
+
+/// Streams that recorded an event since the last copy that had to wait for them
+static STREAMS_WITH_EVENT: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
+
+fn streams_with_event() -> Result<MutexGuard<'static, BTreeSet<usize>>, CUresult> {
+    STREAMS_WITH_EVENT
+        .lock()
+        .map_err(|_| CUresult::CUDA_ERROR_UNKNOWN)
+}
+
+/// Every event goes through this function: see `prepare_copy`
+pub(crate) unsafe fn record_event(event: hipEvent_t, stream: hipStream_t) -> Result<(), CUresult> {
+    hip_call_cuda!(hipEventRecord(event, stream));
+    streams_with_event()?.insert(stream as usize);
+    Ok(())
+}
+
+/// HIP 5.7 on Windows has a bug. When a stream received a kernel, then an event, a copy between the
+/// card and ordinary memory of the computer may not wait for the kernel: the program reads what the
+/// memory contained before, without any error. This includes `cuMemcpyDtoH`. The copies are right
+/// without an event, and with memory that HIP knows (`cuMemAllocHost`).
+///
+/// Call this before such a copy, with the two addresses. CUDA also waits for the stream when it
+/// reads to ordinary memory: https://docs.nvidia.com/cuda/cuda-driver-api/api-sync-behavior.html
+///
+/// Found with streamOrderedAllocation of the cuda-samples, and seen with PyTorch. Measured on gfx803.
+pub(crate) unsafe fn prepare_copy(
+    addresses: [*const c_void; 2],
+    stream: hipStream_t,
+) -> Result<(), CUresult> {
+    if !streams_with_event()?.contains(&(stream as usize)) {
+        return Ok(());
+    }
+    if addresses.iter().all(|address| is_known(*address)) {
+        return Ok(());
+    }
+    // The copy becomes a node of the graph: there is nothing to wait for
+    let mut status = hipStreamCaptureStatus::hipStreamCaptureStatusNone;
+    if hipStreamIsCapturing(stream, &mut status) == hipError_t::hipSuccess
+        && status != hipStreamCaptureStatus::hipStreamCaptureStatusNone
+    {
+        return Ok(());
+    }
+    // Before waiting: another thread may record an event in the meantime
+    streams_with_event()?.remove(&(stream as usize));
+    hip_call_cuda!(hipStreamSynchronize(stream));
+    Ok(())
+}
+
+/// Memory of the card, or memory of the computer that HIP allocated or registered. A null address
+/// stands for a side that has no address, such as an array.
+unsafe fn is_known(address: *const c_void) -> bool {
+    if address.is_null() {
+        return true;
+    }
+    let mut base = hipDeviceptr_t(ptr::null_mut());
+    let mut size = 0;
+    hipMemGetAddressRange(&mut base, &mut size, hipDeviceptr_t(address as _))
+        == hipError_t::hipSuccess
+}
+
+/// `prepare_copy` for one side of a copy in 2D or 3D
+pub(crate) fn address_of_side(
+    memory_type: CUmemorytype,
+    host: *const c_void,
+    device: CUdeviceptr,
+) -> *const c_void {
+    match memory_type {
+        CUmemorytype::CU_MEMORYTYPE_HOST => host,
+        CUmemorytype::CU_MEMORYTYPE_UNIFIED => device.0 as _,
+        _ => ptr::null(),
+    }
 }
 
 pub(crate) unsafe fn create_with_priority(
